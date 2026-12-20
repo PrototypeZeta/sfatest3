@@ -100,6 +100,16 @@ async function main() {
         },
       }),
     ]);
+    // Failsafe: never leave the system with zero active ADMIN users (recovers EMP-001 if locked out)
+    const activeAdmins = await prisma.user.count({
+      where: { role: 'ADMIN', active: true },
+    });
+    if (activeAdmins === 0) {
+      await prisma.user.updateMany({
+        where: { code: 'EMP-001' },
+        data: { active: true, role: 'ADMIN' },
+      });
+    }
     await ensureExpandedDemoData();
     console.log(`Database already has ${existingUsers} users. Applied non-destructive backfill & demo expansion.`);
     return;

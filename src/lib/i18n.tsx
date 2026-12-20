@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { LOCALE_COOKIE, readCookie, writeCookie } from './displayPrefs';
 
 export type Locale = 'ja' | 'en';
 
@@ -40,6 +41,18 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'role.ADMIN': '管理者 (ADMIN)',
     'role.MANAGER': 'マネージャー (MANAGER)',
     'role.SALES': '営業担当 (SALES)',
+    'settings.title': '表示・言語設定',
+    'settings.savedHint': 'Cookieに自動保存',
+    'settings.language': '言語',
+    'settings.fontSize': 'フォントサイズ',
+    'settings.font.sm': '小',
+    'settings.font.md': '中（標準）',
+    'settings.font.lg': '大',
+    'settings.margin': 'レイアウト余白',
+    'settings.margin.compact': '狭め',
+    'settings.margin.normal': '標準',
+    'settings.margin.relaxed': '広め',
+    'settings.reset': '表示設定を標準に戻す',
   },
   en: {
     'nav.dashboard': 'Dashboard',
@@ -76,6 +89,18 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'role.ADMIN': 'Admin',
     'role.MANAGER': 'Manager',
     'role.SALES': 'Sales Rep',
+    'settings.title': 'Display & Language',
+    'settings.savedHint': 'Saved in cookie',
+    'settings.language': 'Language',
+    'settings.fontSize': 'Font Size',
+    'settings.font.sm': 'Small',
+    'settings.font.md': 'Medium',
+    'settings.font.lg': 'Large',
+    'settings.margin': 'Layout Spacing',
+    'settings.margin.compact': 'Compact',
+    'settings.margin.normal': 'Normal',
+    'settings.margin.relaxed': 'Spacious',
+    'settings.reset': 'Reset Display Defaults',
   },
 };
 
@@ -95,15 +120,25 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('ja');
 
   useEffect(() => {
-    const saved = localStorage.getItem('zeta_sfa_locale');
-    if (saved === 'ja' || saved === 'en') {
-      setLocaleState(saved);
+    const cookieVal = readCookie(LOCALE_COOKIE);
+    if (cookieVal === 'ja' || cookieVal === 'en') {
+      setLocaleState(cookieVal);
+      document.documentElement.lang = cookieVal;
+      return;
+    }
+    // Migrate legacy localStorage preference into cookie if present
+    const legacy = localStorage.getItem('zeta_sfa_locale');
+    if (legacy === 'ja' || legacy === 'en') {
+      setLocaleState(legacy);
+      writeCookie(LOCALE_COOKIE, legacy);
+      document.documentElement.lang = legacy;
     }
   }, []);
 
   const setLocale = (loc: Locale) => {
     setLocaleState(loc);
-    localStorage.setItem('zeta_sfa_locale', loc);
+    writeCookie(LOCALE_COOKIE, loc);
+    document.documentElement.lang = loc;
   };
 
   const t = (key: string, fallback?: string) => {

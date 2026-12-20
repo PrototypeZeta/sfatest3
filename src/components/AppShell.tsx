@@ -22,9 +22,14 @@ import {
   Globe,
   Sparkles,
   FolderDown,
+  Settings,
+  Type,
+  SlidersHorizontal,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useI18n } from '@/lib/i18n';
+import { useDisplayPrefs, FontSize, LayoutDensity } from '@/lib/displayPrefs';
 
 interface SearchResult {
   accounts: Array<{ id: string; code: string; name: string; industry?: string }>;
@@ -48,21 +53,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, loading, canDelete, canManageUsers, logout } = useAuth();
   const { locale, setLocale, t } = useI18n();
+  const { fontSize, density, setFontSize, setDensity, resetDisplayPrefs } = useDisplayPrefs();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
       }
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setSettingsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSettingsOpen(false);
+        setSearchOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -129,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-[#f4f6f9] text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-200 border-r border-slate-800">
+      <aside className="hidden lg:flex lg:w-[240px] lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-200 border-r border-slate-800">
         <div className="flex h-14 items-center gap-2.5 px-5 border-b border-slate-800">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b5cab] text-white">
             <TrendingUp className="h-4 w-4" />
@@ -278,7 +299,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Column */}
-      <div className="flex flex-1 flex-col lg:pl-60 min-w-0">
+      <div className="flex flex-1 flex-col lg:pl-[240px] min-w-0">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6">
           <div className="flex items-center gap-3 flex-1 max-w-xl">
             <button
@@ -384,29 +405,142 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {/* JA / EN Language Switcher */}
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-              <Globe className="mx-1.5 h-3.5 w-3.5 text-slate-400" />
-              <button
-                type="button"
-                onClick={() => setLocale('ja')}
-                className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                  locale === 'ja' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+          {/* Right-side Gear Icon & Display/Language Settings Popover */}
+          <div className="relative flex items-center" ref={settingsRef}>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((prev) => !prev)}
+              aria-label={t('settings.title')}
+              aria-expanded={settingsOpen}
+              title={t('settings.title')}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                settingsOpen
+                  ? 'border-[#0b5cab] bg-sky-50 text-[#0b5cab]'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Settings
+                className={`h-4 w-4 transition-transform duration-200 ${
+                  settingsOpen ? 'rotate-45' : ''
                 }`}
-              >
-                JA
-              </button>
-              <button
-                type="button"
-                onClick={() => setLocale('en')}
-                className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                  locale === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                }`}
-              >
-                EN
-              </button>
-            </div>
+              />
+            </button>
+
+            {settingsOpen && (
+              <div className="absolute right-0 top-full mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-xl z-50 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <Settings className="h-3.5 w-3.5 text-[#0b5cab]" />
+                    {t('settings.title')}
+                  </div>
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                    {t('settings.savedHint')}
+                  </span>
+                </div>
+
+                {/* Language */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <Globe className="h-3.5 w-3.5 text-slate-400" />
+                    {t('settings.language')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+                    {(
+                      [
+                        { key: 'ja', label: '日本語 (JA)' },
+                        { key: 'en', label: 'English (EN)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setLocale(opt.key)}
+                        className={`rounded-md py-1.5 font-medium transition-colors ${
+                          locale === opt.key
+                            ? 'bg-white text-[#0b5cab] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Font Size */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <Type className="h-3.5 w-3.5 text-slate-400" />
+                    {t('settings.fontSize')}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+                    {(
+                      [
+                        { key: 'sm', label: t('settings.font.sm') },
+                        { key: 'md', label: t('settings.font.md') },
+                        { key: 'lg', label: t('settings.font.lg') },
+                      ] as Array<{ key: FontSize; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setFontSize(opt.key)}
+                        className={`rounded-md py-1.5 font-medium transition-colors ${
+                          fontSize === opt.key
+                            ? 'bg-white text-[#0b5cab] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Layout Margin / Density */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+                    {t('settings.margin')}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+                    {(
+                      [
+                        { key: 'compact', label: t('settings.margin.compact') },
+                        { key: 'normal', label: t('settings.margin.normal') },
+                        { key: 'relaxed', label: t('settings.margin.relaxed') },
+                      ] as Array<{ key: LayoutDensity; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setDensity(opt.key)}
+                        className={`rounded-md py-1.5 font-medium transition-colors ${
+                          density === opt.key
+                            ? 'bg-white text-[#0b5cab] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Reset button */}
+                <div className="border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    disabled={fontSize === 'md' && density === 'normal'}
+                    onClick={resetDisplayPrefs}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-white"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t('settings.reset')}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </header>
 

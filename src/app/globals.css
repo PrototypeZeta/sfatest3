@@ -8,6 +8,37 @@
   --text-secondary: #475569;
   --accent-primary: #0b5cab;
   --accent-hover: #084887;
+  /* Fix Tailwind v4 base spacing unit in px so font-size scaling doesn't distort layout margins */
+  --spacing: 4px;
+}
+
+/* Font size presets (Small / Medium / Large) */
+html[data-font="sm"] {
+  font-size: 14px;
+}
+html[data-font="md"] {
+  font-size: 16px;
+}
+html[data-font="lg"] {
+  font-size: 18px;
+}
+
+/* Layout margin / density presets (Compact / Normal / Relaxed) */
+html[data-density="compact"] {
+  --spacing: 3.3px;
+}
+html[data-density="normal"] {
+  --spacing: 4px;
+}
+html[data-density="relaxed"] {
+  --spacing: 4.7px;
+}
+
+html[data-density="compact"] main {
+  padding: 12px 16px;
+}
+html[data-density="relaxed"] main {
+  padding: 24px 32px;
 }
 
 body {

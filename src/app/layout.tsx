@@ -5,6 +5,7 @@ import './globals.css';
 import { AppShell } from '@/components/AppShell';
 import { AuthProvider } from '@/components/AuthContext';
 import { I18nProvider } from '@/lib/i18n';
+import { DisplayPrefsProvider } from '@/lib/displayPrefs';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -25,20 +26,31 @@ export const metadata: Metadata = {
     'リード・取引先・取引先責任者・商談パイプライン・活動履歴・見積りを一元管理するモダンSFA & CRM',
 };
 
+const PREFS_INIT_SCRIPT = `(function(){try{var c=document.cookie;var m=function(n){var r=c.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return r?decodeURIComponent(r[1]):null;};var f=m('zeta_sfa_font');if(f==='sm'||f==='md'||f==='lg'){document.documentElement.dataset.font=f;}var d=m('zeta_sfa_density');if(d==='compact'||d==='normal'||d==='relaxed'){document.documentElement.dataset.density=d;}var l=m('zeta_sfa_locale');if(l==='ja'||l==='en'){document.documentElement.lang=l;}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja" className={`${inter.variable} ${notoSansJP.variable}`}>
+    <html
+      lang="ja"
+      suppressHydrationWarning
+      className={`${inter.variable} ${notoSansJP.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFS_INIT_SCRIPT }} />
+      </head>
       <body className="antialiased">
         <Suspense fallback={<div className="min-h-screen bg-[#f4f6f9]" />}>
-          <I18nProvider>
-            <AuthProvider>
-              <AppShell>{children}</AppShell>
-            </AuthProvider>
-          </I18nProvider>
+          <DisplayPrefsProvider>
+            <I18nProvider>
+              <AuthProvider>
+                <AppShell>{children}</AppShell>
+              </AuthProvider>
+            </I18nProvider>
+          </DisplayPrefsProvider>
         </Suspense>
       </body>
     </html>
