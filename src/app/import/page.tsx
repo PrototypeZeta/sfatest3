@@ -67,6 +67,8 @@ export default function ImportPage() {
   const [rawRows, setRawRows] = useState<Array<Record<string, unknown>>>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [importing, setImporting] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [fileError, setFileError] = useState('');
   const [result, setResult] = useState<{ createdCount: number; skippedCount: number } | null>(null);
 
   const schema = TARGET_SCHEMAS[target];
@@ -83,22 +85,38 @@ export default function ImportPage() {
     setMapping(nextMap);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processFile = async (file: File) => {
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      setFileError('Excel (.xlsx / .xls) または CSV (.csv) ファイルを選択・ドロップしてください');
+      return;
+    }
+    setFileError('');
     setFileName(file.name);
     setResult(null);
 
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array' });
-    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-    const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, { defval: '' });
-    if (json.length > 0) {
-      const cols = Object.keys(json[0]);
-      setHeaders(cols);
-      setRawRows(json);
-      autoMapHeaders(cols, target);
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, { defval: '' });
+      if (json.length > 0) {
+        const cols = Object.keys(json[0]);
+        setHeaders(cols);
+        setRawRows(json);
+        autoMapHeaders(cols, target);
+      } else {
+        setFileError('データ行が見つかりませんでした（1行目をヘッダー行にしてください）');
+      }
+    } catch {
+      setFileError('ファイルの読み込みに失敗しました。破損していないかご確認ください。');
     }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processFile(file);
   };
 
   const handleTargetChange = (next: TargetObject) => {
@@ -189,12 +207,40 @@ export default function ImportPage() {
           ))}
         </div>
 
-        <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-8 transition-colors hover:border-[#0b5cab] hover:bg-blue-50/30">
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'copy';
+            if (!isDragging) setIsDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setIsDragging(false);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+            const dropped = e.dataTransfer.files?.[0];
+            if (dropped) processFile(dropped);
+          }}
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 transition-all ${
+            isDragging
+              ? 'border-[#0b5cab] bg-sky-50 ring-2 ring-[#0b5cab]/30'
+              : 'border-slate-300 bg-slate-50/70 hover:border-[#0b5cab] hover:bg-blue-50/30'
+          }`}
+        >
           <FileSpreadsheet className="h-8 w-8 text-[#0b5cab]" />
           <span className="mt-2 text-sm font-medium text-slate-800">
-            {fileName
-              ? `選択中: ${fileName} (${rawRows.length} 行)`
-              : 'Excel (.xlsx / .xls) または CSV ファイルを選択'}
+            {isDragging
+              ? 'ここにドロップして読み込み'
+              : fileName
+              ? `選択中: ${fileName} (${rawRows.length} 行) — 別ファイルをドロップして差し替え可能`
+              : 'Excel (.xlsx / .xls) または CSV をドラッグ＆ドロップ、またはクリックして選択'}
           </span>
           <span className="mt-1 text-xs text-slate-400">
             1行目をヘッダー行として自動解析・列マッピングを行います
@@ -206,6 +252,12 @@ export default function ImportPage() {
             className="hidden"
           />
         </label>
+
+        {fileError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            {fileError}
+          </div>
+        )}
       </div>
 
       {/* Step 2: Column Mapping */}

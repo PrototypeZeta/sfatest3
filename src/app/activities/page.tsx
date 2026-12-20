@@ -67,6 +67,8 @@ export default function ActivitiesPage() {
   const [aiFilledFields, setAiFilledFields] = useState<Set<string>>(new Set());
   const [aiFileName, setAiFileName] = useState('');
   const [aiError, setAiError] = useState('');
+  const [isDraggingAi, setIsDraggingAi] = useState(false);
+  const [isDraggingAttach, setIsDraggingAttach] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -123,6 +125,8 @@ export default function ActivitiesPage() {
     setAiFilledFields(new Set());
     setAiFileName('');
     setAiError('');
+    setIsDraggingAi(false);
+    setIsDraggingAttach(false);
     setPendingFiles([]);
   };
 
@@ -178,9 +182,12 @@ export default function ActivitiesPage() {
     if (typeof data.sourceText === 'string') setAiText(data.sourceText);
   };
 
-  const handleAiFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processAiFile = async (file: File) => {
+    const allowedExt = /\.(docx|xlsx|xls|txt|md)$/i;
+    if (!allowedExt.test(file.name)) {
+      setAiError('対応形式は .docx / .xlsx / .xls / .txt / .md です（PDFや画像は下の「商談資料・添付ファイル」へドロップできます）');
+      return;
+    }
     setAiLoading(true);
     setAiError('');
     setAiFileName(file.name);
@@ -206,8 +213,14 @@ export default function ActivitiesPage() {
       setAiError('通信エラーが発生しました。もう一度お試しください。');
     } finally {
       setAiLoading(false);
-      e.target.value = '';
     }
+  };
+
+  const handleAiFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processAiFile(file);
   };
 
   const handleAiTextAnalyze = async (overrideText?: string) => {
@@ -475,11 +488,40 @@ export default function ActivitiesPage() {
         <div className="space-y-5">
           {/* AI Upload & Paste Panel (create mode only) */}
           {!editingActivity && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!aiLoading) {
+                  e.dataTransfer.dropEffect = 'copy';
+                  if (!isDraggingAi) setIsDraggingAi(true);
+                }
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setIsDraggingAi(false);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDraggingAi(false);
+                if (aiLoading) return;
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) processAiFile(dropped);
+              }}
+              className={`rounded-xl border-2 border-dashed p-4 space-y-3 transition-all ${
+                isDraggingAi
+                  ? 'border-[#0b5cab] bg-sky-100/70 ring-2 ring-[#0b5cab]/30'
+                  : 'border-sky-200 bg-sky-50/50'
+              }`}
+            >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Sparkles className="h-4 w-4 text-[#0b5cab]" />
-                商談ドキュメントから自動入力
+                {isDraggingAi ? 'ここにドロップしてAI自動入力' : '商談ドキュメントから自動入力'}
                 {aiMode && (
                   <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 border border-slate-200">
                     {aiMode === 'gemini' ? 'Gemini AI' : 'Smart Parser'}
@@ -509,7 +551,7 @@ export default function ActivitiesPage() {
                 <span>
                   {aiFileName
                     ? `読み取った内容（${aiFileName}）— 編集して「AI自動入力」で再解析できます`
-                    : '議事録テキストを直接貼り付けるか、右上の「ファイル選択」からアップロードしてください'}
+                    : 'Word (.docx) / Excel (.xlsx) / テキストをこの枠へドラッグ＆ドロップするか、直接貼り付けてください'}
                 </span>
                 {(aiText || aiFileName) && (
                   <button
@@ -742,12 +784,41 @@ export default function ActivitiesPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = 'copy';
+                  if (!isDraggingAttach) setIsDraggingAttach(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setIsDraggingAttach(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingAttach(false);
+                  const files = Array.from(e.dataTransfer.files || []);
+                  if (files.length > 0) {
+                    setPendingFiles((prev) => [...prev, ...files]);
+                  }
+                }}
+                className={`sm:col-span-2 space-y-2 rounded-lg border-2 border-dashed p-3 transition-all ${
+                  isDraggingAttach
+                    ? 'border-[#0b5cab] bg-sky-50 ring-2 ring-[#0b5cab]/25'
+                    : 'border-slate-200 bg-slate-50/70'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <Paperclip className="h-3.5 w-3.5 text-[#0b5cab]" />
-                    {editingActivity ? '追加添付ファイル' : '商談資料・添付ファイル'} (
-                    {pendingFiles.length})
+                    {isDraggingAttach
+                      ? 'ここにドロップして添付に追加'
+                      : `${editingActivity ? '追加添付ファイル' : '商談資料・添付ファイル'} (${pendingFiles.length})`}
                   </span>
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     <Plus className="h-3.5 w-3.5" />
@@ -768,7 +839,7 @@ export default function ActivitiesPage() {
                 </div>
                 {pendingFiles.length === 0 ? (
                   <p className="text-[11px] text-slate-400">
-                    PDF・PowerPoint・Excel・Word・画像などを複数添付できます（AI自動入力で読み込んだ原本ファイルも自動で追加されます）
+                    PDF・PowerPoint・Excel・Word・画像などをここにドラッグ＆ドロップ、または「ファイルを追加」から複数添付できます
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">

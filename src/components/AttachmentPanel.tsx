@@ -34,14 +34,16 @@ export function AttachmentPanel({
 }: AttachmentPanelProps) {
   const { user, canDelete } = useAuth();
   const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
 
-  const handleUploadFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const handleUploadFiles = async (files: FileList | File[] | null) => {
+    const fileList = files ? Array.from(files) : [];
+    if (fileList.length === 0) return;
     setUploading(true);
     setError('');
     try {
-      for (const file of Array.from(files)) {
+      for (const file of fileList) {
         const fd = new FormData();
         fd.append('file', file);
         if (accountId) fd.append('accountId', accountId);
@@ -64,6 +66,34 @@ export function AttachmentPanel({
     }
   };
 
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!uploading) {
+      e.dataTransfer.dropEffect = 'copy';
+      if (!isDragging) setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (uploading) return;
+    const droppedFiles = e.dataTransfer.files;
+    if (droppedFiles && droppedFiles.length > 0) {
+      handleUploadFiles(droppedFiles);
+    }
+  };
+
   const handleDelete = async (att: AttachmentItem) => {
     if (!confirm(`添付ファイル「${att.fileName}」を削除しますか？`)) return;
     const res = await fetch(`/api/attachments/${att.id}`, { method: 'DELETE' });
@@ -76,7 +106,14 @@ export function AttachmentPanel({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+    <section
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`rounded-xl border bg-white p-5 shadow-xs space-y-3 transition-all ${
+        isDragging ? 'border-[#0b5cab] ring-2 ring-[#0b5cab]/30 bg-sky-50/30' : 'border-slate-200'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
           <Paperclip className="h-4 w-4 text-[#0b5cab]" />
@@ -108,11 +145,44 @@ export function AttachmentPanel({
         </div>
       )}
 
-      {attachments.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center text-xs text-slate-400">
-          提案資料・仕様書・見積PDF・議事録などをアップロードできます（最大20MB/ファイル）
-        </div>
-      ) : (
+      {/* Drag & Drop Zone */}
+      <label
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-4 text-center transition-colors ${
+          isDragging
+            ? 'border-[#0b5cab] bg-sky-50 text-[#0b5cab]'
+            : 'border-slate-200 bg-slate-50/60 text-slate-500 hover:border-[#0b5cab]/60 hover:bg-blue-50/30'
+        }`}
+      >
+        {uploading ? (
+          <Loader2 className="h-5 w-5 animate-spin text-[#0b5cab]" />
+        ) : (
+          <Upload
+            className={`h-5 w-5 ${isDragging ? 'text-[#0b5cab]' : 'text-slate-400'}`}
+          />
+        )}
+        <span className="mt-1.5 text-xs font-medium text-slate-700">
+          {uploading
+            ? 'アップロード中...'
+            : isDragging
+            ? 'ここにドロップしてアップロード'
+            : 'ファイルをここにドラッグ＆ドロップ、またはクリックして選択'}
+        </span>
+        <span className="mt-0.5 text-[11px] text-slate-400">
+          提案資料・仕様書・見積PDF・議事録などを複数同時アップロード可能（最大20MB/ファイル）
+        </span>
+        <input
+          type="file"
+          multiple
+          disabled={uploading}
+          onChange={(e) => {
+            handleUploadFiles(e.target.files);
+            e.target.value = '';
+          }}
+          className="hidden"
+        />
+      </label>
+
+      {attachments.length > 0 && (
         <div className="divide-y divide-slate-100 rounded-lg border border-slate-100">
           {attachments.map((att) => {
             const allowDel = canDelete || (user && att.uploadedById === user.id);

@@ -141,6 +141,7 @@ export default function OpportunityDetailPage() {
     nextActionDate: '',
   });
   const [actFiles, setActFiles] = useState<File[]>([]);
+  const [isDraggingActFile, setIsDraggingActFile] = useState(false);
   const [savingAct, setSavingAct] = useState(false);
 
   const runCoach = async () => {
@@ -643,25 +644,84 @@ export default function OpportunityDetailPage() {
                 placeholder="商談内容・詳細レポート..."
                 className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#0b5cab] focus:outline-none"
               />
-              <div className="flex items-center justify-between gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
-                  <Paperclip className="h-3.5 w-3.5 text-slate-500" />
-                  {actFiles.length > 0 ? `${actFiles.length}件の資料を添付` : '商談資料を添付'}
-                  <input
-                    type="file"
-                    multiple
-                    onChange={(e) => setActFiles(Array.from(e.target.files || []))}
-                    className="hidden"
-                  />
-                </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = 'copy';
+                  if (!isDraggingActFile) setIsDraggingActFile(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setIsDraggingActFile(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingActFile(false);
+                  const dropped = Array.from(e.dataTransfer.files || []);
+                  if (dropped.length > 0) {
+                    setActFiles((prev) => [...prev, ...dropped]);
+                  }
+                }}
+                className={`rounded-lg border border-dashed p-2.5 transition-all ${
+                  isDraggingActFile
+                    ? 'border-[#0b5cab] bg-sky-50 ring-2 ring-[#0b5cab]/25'
+                    : 'border-slate-300 bg-slate-50/70'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0b5cab]">
+                    <Paperclip className="h-3.5 w-3.5 text-[#0b5cab]" />
+                    {isDraggingActFile
+                      ? 'ここにドロップして添付'
+                      : actFiles.length > 0
+                      ? `${actFiles.length}件の資料を添付中（追加ドロップ可）`
+                      : '資料をドロップ、またはクリックして添付'}
+                    <input
+                      type="file"
+                      multiple
+                      onChange={(e) => {
+                        const selected = Array.from(e.target.files || []);
+                        if (selected.length > 0) {
+                          setActFiles((prev) => [...prev, ...selected]);
+                        }
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {actFiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActFiles([])}
+                      className="text-xs text-slate-400 hover:text-rose-600"
+                    >
+                      クリア
+                    </button>
+                  )}
+                </div>
                 {actFiles.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActFiles([])}
-                    className="text-xs text-slate-400 hover:text-rose-600"
-                  >
-                    クリア
-                  </button>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {actFiles.map((f, idx) => (
+                      <span
+                        key={`${f.name}-${idx}`}
+                        className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-600"
+                      >
+                        <span className="max-w-[160px] truncate">{f.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setActFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
               <button

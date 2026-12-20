@@ -48,6 +48,7 @@ export function BusinessCardScanModal({
   const [matchedAccount, setMatchedAccount] = useState<AccountOption | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [attachCardImage, setAttachCardImage] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [form, setForm] = useState({
@@ -84,6 +85,7 @@ export function BusinessCardScanModal({
     setScanMode(null);
     setExistingAccountId('');
     setMatchedAccount(null);
+    setIsDragging(false);
     setErrorMsg('');
     setForm({
       companyName: '',
@@ -110,6 +112,10 @@ export function BusinessCardScanModal({
 
   const handleFileSelect = async (selectedFile: File | null) => {
     if (!selectedFile) return;
+    if (selectedFile.type && !selectedFile.type.startsWith('image/')) {
+      setErrorMsg('名刺スキャンは画像ファイル（JPG / PNG / WebP 等）のみ対応しています');
+      return;
+    }
     setErrorMsg('');
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setFile(selectedFile);
@@ -209,8 +215,37 @@ export function BusinessCardScanModal({
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        {/* Upload / Camera Zone */}
-        <div className="rounded-xl border-2 border-dashed border-sky-200 bg-sky-50/40 p-4">
+        {/* Upload / Camera Drop Zone */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!scanning) {
+              e.dataTransfer.dropEffect = 'copy';
+              if (!isDragging) setIsDragging(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setIsDragging(false);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+            if (scanning) return;
+            const dropped = e.dataTransfer.files?.[0] || null;
+            if (dropped) handleFileSelect(dropped);
+          }}
+          className={`rounded-xl border-2 border-dashed p-4 transition-all ${
+            isDragging
+              ? 'border-[#0b5cab] bg-sky-100/70 ring-2 ring-[#0b5cab]/30'
+              : 'border-sky-200 bg-sky-50/40'
+          }`}
+        >
           <div className="flex flex-col sm:flex-row items-center gap-4">
             {previewUrl ? (
               <div className="relative w-full sm:w-52 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
@@ -224,7 +259,9 @@ export function BusinessCardScanModal({
             ) : (
               <div className="flex h-24 w-full sm:w-44 shrink-0 flex-col items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400">
                 <Camera className="h-7 w-7 text-[#0b5cab]" />
-                <span className="mt-1 text-[11px]">名刺画像プレビュー</span>
+                <span className="mt-1 text-[11px]">
+                  {isDragging ? 'ここにドロップ' : '名刺画像をドロップ'}
+                </span>
               </div>
             )}
 
@@ -237,7 +274,10 @@ export function BusinessCardScanModal({
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleFileSelect(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      handleFileSelect(e.target.files?.[0] || null);
+                      e.target.value = '';
+                    }}
                   />
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-semibold text-[#0b5cab] hover:bg-sky-50">
@@ -248,16 +288,31 @@ export function BusinessCardScanModal({
                     accept="image/*"
                     capture="environment"
                     className="hidden"
-                    onChange={(e) => handleFileSelect(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      handleFileSelect(e.target.files?.[0] || null);
+                      e.target.value = '';
+                    }}
                   />
                 </label>
               </div>
               <p className="text-xs text-slate-500">
-                JPG / PNG / WebP対応。スマホのカメラ撮影や
-                <Link href="/samples" onClick={handleClose} className="text-[#0b5cab] underline mx-0.5">
-                  サンプル名刺画像
-                </Link>
-                から会社名・担当者・連絡先を自動読み取りします。
+                {isDragging ? (
+                  <span className="font-semibold text-[#0b5cab]">
+                    ここに名刺画像をドロップしてAI読み取りを開始
+                  </span>
+                ) : (
+                  <>
+                    名刺画像をこの枠へドラッグ＆ドロップ（JPG / PNG / WebP対応）、またはカメラ撮影・
+                    <Link
+                      href="/samples"
+                      onClick={handleClose}
+                      className="text-[#0b5cab] underline mx-0.5"
+                    >
+                      サンプル名刺画像
+                    </Link>
+                    から自動読み取りします。
+                  </>
+                )}
               </p>
 
               {scanning && (
