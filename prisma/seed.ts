@@ -794,6 +794,215 @@ async function ensureExpandedDemoData() {
     }),
   ]);
 
+  // 0b. Ensure realistic Contacts across ALL 8 accounts (2-3 per account, idempotent by accountId + email)
+  const extraContacts = [
+    // ACC-1001 アペックス・ホールディングス
+    {
+      accountId: accHoldings.id,
+      lastName: '森田',
+      firstName: '浩二',
+      department: '情報システム部',
+      title: '課長',
+      email: 'k.morita@apex-holdings.example.com',
+      phone: '03-5555-0108',
+      mobile: '090-1102-3301',
+      isKeyPerson: true,
+      notes: 'セキュリティ・SOC2・SSO連携・監査ログ要件の技術確認責任者。',
+    },
+    {
+      accountId: accHoldings.id,
+      lastName: '藤本',
+      firstName: '彩香',
+      department: 'グループ調達本部',
+      title: '主任',
+      email: 'a.fujimoto@apex-holdings.example.com',
+      phone: '03-5555-0112',
+      isKeyPerson: false,
+      notes: 'グループ全社契約・発注条件および見積比較の窓口。',
+    },
+    // ACC-1002 アペックス・モビリティ
+    {
+      accountId: accAuto.id,
+      lastName: '斉藤',
+      firstName: '健一',
+      department: '名古屋工場 品質保証課',
+      title: '課長',
+      email: 'k.saito@mobility.apex.example.com',
+      phone: '052-555-0128',
+      mobile: '080-2204-5510',
+      isKeyPerson: true,
+      notes: 'IATF16949準拠の工程監査・量産立上げ品質承認の責任者。',
+    },
+    {
+      accountId: accAuto.id,
+      lastName: '岡田',
+      firstName: '翔太',
+      department: '購買部 電子部品調達グループ',
+      title: '担当',
+      email: 's.okada@mobility.apex.example.com',
+      phone: '052-555-0131',
+      isKeyPerson: false,
+      notes: '量産単価・納期・東京エレクトロニクス商事経由の商流調整窓口。',
+    },
+    // ACC-1003 ノヴァテック・ソリューションズ
+    ...(accNova
+      ? [
+          {
+            accountId: accNova.id,
+            lastName: '原田',
+            firstName: '剛',
+            department: 'CTO室',
+            title: '執行役員',
+            email: 't.harada@novatech.example.jp',
+            phone: '03-5555-0241',
+            isKeyPerson: true,
+            notes: 'データセンター投資・年間保守契約の最終決裁者。',
+          },
+          {
+            accountId: accNova.id,
+            lastName: '井上',
+            firstName: '舞',
+            department: 'プラットフォーム運用部',
+            title: 'リーダー',
+            email: 'm.inoue@novatech.example.jp',
+            phone: '03-5555-0248',
+            isKeyPerson: false,
+            notes: '大阪リージョン増設および監視パッケージの日次運用窓口。',
+          },
+        ]
+      : []),
+    // ACC-1004 ホライズン・エナジー
+    {
+      accountId: accHorizon.id,
+      lastName: '松本',
+      firstName: '隆志',
+      department: '系統蓄電システム開発部',
+      title: '部長',
+      email: 't.matsumoto@horizon-energy.example.jp',
+      phone: '06-5555-0312',
+      mobile: '090-3318-7721',
+      isKeyPerson: true,
+      notes: '第2期大型蓄電所の標準採用スペック決定権者。',
+    },
+    {
+      accountId: accHorizon.id,
+      lastName: '西村',
+      firstName: '優子',
+      department: '保守運用部',
+      title: 'マネージャー',
+      email: 'y.nishimura@horizon-energy.example.jp',
+      phone: '06-5555-0325',
+      isKeyPerson: false,
+      notes: '蓄電所リモート監視SLA・年次点検プランの運用責任者。',
+    },
+    // ACC-1005 関東ロジスティクス
+    {
+      accountId: accKanto.id,
+      lastName: '吉田',
+      firstName: '達也',
+      department: '横浜自動倉庫',
+      title: '現場主任',
+      email: 't.yoshida@kanto-logi.example.jp',
+      phone: '045-555-0488',
+      mobile: '090-4410-8822',
+      isKeyPerson: false,
+      notes: '横浜倉庫の現地実機テスト・耐ノイズ評価の現場窓口。',
+    },
+    {
+      accountId: accKanto.id,
+      lastName: '青木',
+      firstName: '康平',
+      department: '情報システム課',
+      title: '係長',
+      email: 'k.aoki@kanto-logi.example.jp',
+      phone: '045-555-0485',
+      isKeyPerson: false,
+      notes: '既存WMSのREST API連携・リアルタイム在庫同期仕様の担当。',
+    },
+    // ACC-2001 東京エレクトロニクス商事（代理店・商社）
+    {
+      accountId: accDistributor.id,
+      lastName: '石井',
+      firstName: '慎太郎',
+      department: '第一営業部 車載・産機課',
+      title: '課長',
+      email: 's.ishii@tokyo-elec-trading.example.jp',
+      phone: '03-5555-8811',
+      mobile: '090-5512-9011',
+      isKeyPerson: true,
+      notes: 'アペックス・モビリティ／ホライズン・エナジー向け商流の統括営業担当。',
+    },
+    {
+      accountId: accDistributor.id,
+      lastName: '木村',
+      firstName: '恵美',
+      department: '業務部 受発注センター',
+      title: '主任',
+      email: 'e.kimura@tokyo-elec-trading.example.jp',
+      phone: '03-5555-8820',
+      isKeyPerson: false,
+      notes: 'EDI発注・納期調整・在庫引当の実務窓口。',
+    },
+    // ACC-2002 パシフィック・テック・レップス（REP）
+    {
+      accountId: accRep.id,
+      lastName: '中川',
+      firstName: '俊介',
+      department: '経営・営業統括',
+      title: '代表取締役',
+      email: 's.nakagawa@pacific-tech-reps.example.com',
+      phone: '03-5555-9901',
+      mobile: '090-6620-4100',
+      isKeyPerson: true,
+      notes: '関東ロジスティクス・ホライズン・エナジー開拓を主導するREP代表。',
+    },
+    {
+      accountId: accRep.id,
+      lastName: '清水',
+      firstName: '健太',
+      department: '技術営業グループ',
+      title: 'FAE',
+      email: 'k.shimizu@pacific-tech-reps.example.com',
+      phone: '03-5555-9905',
+      isKeyPerson: false,
+      notes: '顧客先での技術ヒアリング・初回デモ同行担当。',
+    },
+    // ACC-2003 東海精密EMS（EMS・受託製造）
+    {
+      accountId: accEms.id,
+      lastName: '長谷川',
+      firstName: '誠一',
+      department: '生産技術部',
+      title: '部長',
+      email: 's.hasegawa@tokai-ems.example.jp',
+      phone: '052-555-7711',
+      mobile: '080-7715-2044',
+      isKeyPerson: true,
+      notes: 'アペックス・モビリティ向け車載基板SMT実装ラインの量産責任者。',
+    },
+    {
+      accountId: accEms.id,
+      lastName: '坂本',
+      firstName: '真由美',
+      department: '資材調達課',
+      title: '主任',
+      email: 'm.sakamoto@tokai-ems.example.jp',
+      phone: '052-555-7718',
+      isKeyPerson: false,
+      notes: '量産部材のフォーキャスト共有・部品手配窓口。',
+    },
+  ];
+
+  for (const c of extraContacts) {
+    const exists = await prisma.contact.findFirst({
+      where: { accountId: c.accountId, email: c.email },
+      select: { id: true },
+    });
+    if (!exists) {
+      await prisma.contact.create({ data: c });
+    }
+  }
+
   // 1. Upsert 4 Account-level Big Projects
   const prjEv = await prisma.project.upsert({
     where: { code: 'PRJ-2026-001' },
