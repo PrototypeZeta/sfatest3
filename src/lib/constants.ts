@@ -155,8 +155,42 @@ export const PROJECT_STATUSES = [
   { key: 'COMPLETED', label: '完了', badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
 ] as const;
 
+export const ACCOUNT_CATEGORIES = [
+  { key: 'SET_MAKER', label: 'セットメーカー (OEM)', shortLabel: 'セットメーカー', badgeClass: 'bg-blue-50 text-[#0b5cab] border border-blue-200' },
+  { key: 'DISTRIBUTOR', label: '代理店・商社', shortLabel: '代理店・商社', badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200' },
+  { key: 'REP', label: 'REP（営業代行・代理）', shortLabel: 'REP', badgeClass: 'bg-violet-50 text-violet-700 border border-violet-200' },
+  { key: 'EMS', label: 'EMS・受託製造', shortLabel: 'EMS', badgeClass: 'bg-teal-50 text-teal-700 border border-teal-200' },
+  { key: 'OTHER', label: 'その他・パートナー', shortLabel: 'その他', badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200' },
+] as const;
+
+export const SALES_CHANNELS = [
+  { key: 'DIRECT', label: '直接取引（直販）', shortLabel: '直接取引', badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
+  { key: 'DISTRIBUTOR', label: '代理店・商社経由', shortLabel: '代理店経由', badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200' },
+  { key: 'REP', label: 'REP経由', shortLabel: 'REP経由', badgeClass: 'bg-violet-50 text-violet-700 border border-violet-200' },
+  { key: 'HYBRID', label: '直販・代理店併用', shortLabel: '併用', badgeClass: 'bg-sky-50 text-sky-700 border border-sky-200' },
+] as const;
+
+export const ACCOUNT_STATUSES = [
+  { key: 'ACTIVE', label: '取引中', badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
+  { key: 'PROSPECT', label: '開拓・商談中', badgeClass: 'bg-blue-50 text-[#0b5cab] border border-blue-200' },
+  { key: 'DORMANT', label: '休眠', badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200' },
+  { key: 'INACTIVE', label: '取引終了', badgeClass: 'bg-slate-100 text-slate-500 border border-slate-200' },
+] as const;
+
 export function getProjectStatusMeta(status?: string | null) {
   return PROJECT_STATUSES.find((p) => p.key === status) ?? PROJECT_STATUSES[1];
+}
+
+export function getAccountCategoryMeta(category?: string | null) {
+  return ACCOUNT_CATEGORIES.find((c) => c.key === category) ?? ACCOUNT_CATEGORIES[0];
+}
+
+export function getSalesChannelMeta(channel?: string | null) {
+  return SALES_CHANNELS.find((c) => c.key === channel) ?? SALES_CHANNELS[0];
+}
+
+export function getAccountStatusMeta(status?: string | null) {
+  return ACCOUNT_STATUSES.find((s) => s.key === status) ?? ACCOUNT_STATUSES[0];
 }
 
 export function getQuoteStatusLabel(status: string) {

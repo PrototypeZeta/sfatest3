@@ -3,21 +3,35 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get('q')?.trim();
+  const accountCategory = request.nextUrl.searchParams.get('accountCategory');
+  const salesChannel = request.nextUrl.searchParams.get('salesChannel');
+  const accountStatus = request.nextUrl.searchParams.get('accountStatus');
 
   const accounts = await prisma.account.findMany({
-    where: q
-      ? {
-          OR: [
-            { name: { contains: q } },
-            { nameEn: { contains: q } },
-            { code: { contains: q } },
-            { industry: { contains: q } },
-          ],
-        }
-      : undefined,
+    where: {
+      ...(accountCategory && accountCategory !== 'ALL' ? { accountCategory } : {}),
+      ...(salesChannel && salesChannel !== 'ALL' ? { salesChannel } : {}),
+      ...(accountStatus && accountStatus !== 'ALL' ? { accountStatus } : {}),
+      ...(q
+        ? {
+            OR: [
+              { name: { contains: q } },
+              { nameEn: { contains: q } },
+              { nameKana: { contains: q } },
+              { shortName: { contains: q } },
+              { code: { contains: q } },
+              { erpCode: { contains: q } },
+              { industry: { contains: q } },
+            ],
+          }
+        : {}),
+    },
     include: {
       owner: true,
-      parentAccount: true,
+      parentAccount: { select: { id: true, code: true, name: true } },
+      distributorAccount: { select: { id: true, code: true, name: true } },
+      repAccount: { select: { id: true, code: true, name: true } },
+      emsAccount: { select: { id: true, code: true, name: true } },
       _count: { select: { contacts: true, opportunities: true, childAccounts: true } },
     },
     orderBy: { code: 'asc' },
@@ -34,8 +48,15 @@ export async function POST(request: NextRequest) {
   const account = await prisma.account.create({
     data: {
       code,
+      erpCode: body.erpCode?.trim() || null,
       name: body.name,
       nameEn: body.nameEn || null,
+      nameKana: body.nameKana || null,
+      shortName: body.shortName || null,
+      accountCategory: body.accountCategory || 'SET_MAKER',
+      salesChannel: body.salesChannel || 'DIRECT',
+      accountStatus: body.accountStatus || 'ACTIVE',
+      country: body.country || null,
       industry: body.industry || null,
       website: body.website || null,
       phone: body.phone || null,
@@ -49,9 +70,18 @@ export async function POST(request: NextRequest) {
           : null,
       description: body.description || null,
       parentAccountId: body.parentAccountId || null,
+      distributorAccountId: body.distributorAccountId || null,
+      repAccountId: body.repAccountId || null,
+      emsAccountId: body.emsAccountId || null,
       ownerId: body.ownerId || null,
     },
-    include: { owner: true, parentAccount: true },
+    include: {
+      owner: true,
+      parentAccount: true,
+      distributorAccount: { select: { id: true, code: true, name: true } },
+      repAccount: { select: { id: true, code: true, name: true } },
+      emsAccount: { select: { id: true, code: true, name: true } },
+    },
   });
 
   return NextResponse.json(account, { status: 201 });

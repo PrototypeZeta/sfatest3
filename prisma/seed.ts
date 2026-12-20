@@ -661,6 +661,139 @@ async function ensureExpandedDemoData() {
     return;
   }
 
+  // 0. Upsert demo Distributor / REP / EMS accounts and backfill B2B fields non-destructively
+  const accDistributor = await prisma.account.upsert({
+    where: { code: 'ACC-2001' },
+    create: {
+      code: 'ACC-2001',
+      erpCode: 'ERP-D001',
+      name: '東京エレクトロニクス商事株式会社',
+      nameEn: 'Tokyo Electronics Trading Co., Ltd.',
+      nameKana: 'トウキョウエレクトロニクスショウジ',
+      accountCategory: 'DISTRIBUTOR',
+      salesChannel: 'DIRECT',
+      accountStatus: 'ACTIVE',
+      country: '日本',
+      industry: '電子部品専門商社',
+      phone: '03-5555-8800',
+      address: '東京都中央区日本橋2-8-1',
+      rank: 'A',
+      monthlyVisitTarget: 2,
+      description: '国内大手製造業・エネルギー系顧客向けの主要特約代理店。',
+      ownerId: tanaka?.id ?? null,
+    },
+    update: {},
+  });
+
+  const accRep = await prisma.account.upsert({
+    where: { code: 'ACC-2002' },
+    create: {
+      code: 'ACC-2002',
+      erpCode: 'ERP-R001',
+      name: 'パシフィック・テック・レップス合同会社',
+      nameEn: 'Pacific Tech Reps LLC',
+      nameKana: 'パシフィックテックレップス',
+      accountCategory: 'REP',
+      salesChannel: 'DIRECT',
+      accountStatus: 'ACTIVE',
+      country: '日本 / USA',
+      industry: '営業代理・技術レップ',
+      phone: '03-5555-8900',
+      address: '東京都港区赤坂4-2-10',
+      rank: 'B',
+      monthlyVisitTarget: 1,
+      description: '日米クロスボーダーの車載・蓄電所案件を担当する技術REPパートナー。',
+      ownerId: suzuki?.id ?? null,
+    },
+    update: {},
+  });
+
+  const accEms = await prisma.account.upsert({
+    where: { code: 'ACC-2003' },
+    create: {
+      code: 'ACC-2003',
+      erpCode: 'ERP-E001',
+      name: '東海精密EMS株式会社',
+      nameEn: 'Tokai Precision EMS Inc.',
+      nameKana: 'トウカイセイミツイーエムエス',
+      accountCategory: 'EMS',
+      salesChannel: 'DIRECT',
+      accountStatus: 'ACTIVE',
+      country: '日本',
+      industry: '電子機器受託製造 (EMS)',
+      phone: '052-555-7700',
+      address: '愛知県岡崎市工業団地5-12',
+      rank: 'A',
+      monthlyVisitTarget: 2,
+      description: 'アペックス・モビリティ向け車載制御基板の量産実装を担当するEMSパートナー。',
+      ownerId: sato?.id ?? null,
+    },
+    update: {},
+  });
+
+  await Promise.all([
+    prisma.account.updateMany({
+      where: { code: 'ACC-1001', erpCode: null },
+      data: {
+        erpCode: 'ERP-10001',
+        nameKana: 'アペックスホールディングス',
+        accountCategory: 'SET_MAKER',
+        salesChannel: 'DIRECT',
+        accountStatus: 'ACTIVE',
+        country: '日本',
+      },
+    }),
+    prisma.account.updateMany({
+      where: { code: 'ACC-1002', erpCode: null },
+      data: {
+        erpCode: 'ERP-10002',
+        nameKana: 'アペックスモビリティ',
+        accountCategory: 'SET_MAKER',
+        salesChannel: 'HYBRID',
+        accountStatus: 'ACTIVE',
+        country: '日本',
+        distributorAccountId: accDistributor.id,
+        emsAccountId: accEms.id,
+      },
+    }),
+    prisma.account.updateMany({
+      where: { code: 'ACC-1003', erpCode: null },
+      data: {
+        erpCode: 'ERP-10003',
+        nameKana: 'ノヴァテックソリューションズ',
+        accountCategory: 'SET_MAKER',
+        salesChannel: 'DIRECT',
+        accountStatus: 'ACTIVE',
+        country: '日本',
+      },
+    }),
+    prisma.account.updateMany({
+      where: { code: 'ACC-1004', erpCode: null },
+      data: {
+        erpCode: 'ERP-10004',
+        nameKana: 'ホライズンエナジー',
+        accountCategory: 'SET_MAKER',
+        salesChannel: 'DISTRIBUTOR',
+        accountStatus: 'ACTIVE',
+        country: '日本',
+        distributorAccountId: accDistributor.id,
+        repAccountId: accRep.id,
+      },
+    }),
+    prisma.account.updateMany({
+      where: { code: 'ACC-1005', erpCode: null },
+      data: {
+        erpCode: 'ERP-10005',
+        nameKana: 'カントウロジスティクス',
+        accountCategory: 'SET_MAKER',
+        salesChannel: 'REP',
+        accountStatus: 'PROSPECT',
+        country: '日本',
+        repAccountId: accRep.id,
+      },
+    }),
+  ]);
+
   // 1. Upsert 4 Account-level Big Projects
   const prjEv = await prisma.project.upsert({
     where: { code: 'PRJ-2026-001' },

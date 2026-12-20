@@ -22,6 +22,9 @@ export async function PATCH(
       ...(body.nextActionDate !== undefined
         ? { nextActionDate: body.nextActionDate ? new Date(body.nextActionDate) : null }
         : {}),
+      ...(body.accountId !== undefined ? { accountId: body.accountId || null } : {}),
+      ...(body.opportunityId !== undefined ? { opportunityId: body.opportunityId || null } : {}),
+      ...(body.ownerId !== undefined ? { ownerId: body.ownerId || null } : {}),
     },
   });
   return NextResponse.json(updated);

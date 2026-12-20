@@ -33,8 +33,15 @@ model User {
 model Account {
   id                 String        @id @default(cuid())
   code               String        @unique
+  erpCode            String?       // 基幹システム取引先コード
   name               String
   nameEn             String?
+  nameKana           String?
+  shortName          String?
+  accountCategory    String        @default("SET_MAKER") // SET_MAKER, DISTRIBUTOR, REP, EMS, OTHER
+  salesChannel       String        @default("DIRECT") // DIRECT, DISTRIBUTOR, REP, HYBRID
+  accountStatus      String        @default("ACTIVE") // ACTIVE, PROSPECT, DORMANT, INACTIVE
+  country            String?
   industry           String?
   website            String?
   phone              String?
@@ -45,8 +52,17 @@ model Account {
   monthlyVisitTarget Float?        // 月間目標訪問回数（例: 2.0, 0.5）
   description        String?
   parentAccountId    String?
-  parentAccount      Account?      @relation("AccountHierarchy", fields: [parentAccountId], references: [id])
+  parentAccount      Account?      @relation("AccountHierarchy", fields: [parentAccountId], references: [id], onDelete: SetNull)
   childAccounts      Account[]     @relation("AccountHierarchy")
+  distributorAccountId String?
+  distributorAccount Account?      @relation("AccountDistributor", fields: [distributorAccountId], references: [id], onDelete: SetNull)
+  distributedAccounts Account[]    @relation("AccountDistributor")
+  repAccountId       String?
+  repAccount         Account?      @relation("AccountRep", fields: [repAccountId], references: [id], onDelete: SetNull)
+  repAccounts        Account[]     @relation("AccountRep")
+  emsAccountId       String?
+  emsAccount         Account?      @relation("AccountEms", fields: [emsAccountId], references: [id], onDelete: SetNull)
+  emsAccounts        Account[]     @relation("AccountEms")
   ownerId            String?
   owner              User?         @relation(fields: [ownerId], references: [id])
   createdAt          DateTime      @default(now())

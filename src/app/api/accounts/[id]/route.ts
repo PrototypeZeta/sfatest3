@@ -13,6 +13,12 @@ export async function GET(
       owner: true,
       parentAccount: true,
       childAccounts: true,
+      distributorAccount: { select: { id: true, code: true, name: true, accountCategory: true } },
+      repAccount: { select: { id: true, code: true, name: true, accountCategory: true } },
+      emsAccount: { select: { id: true, code: true, name: true, accountCategory: true } },
+      distributedAccounts: { select: { id: true, code: true, name: true, accountCategory: true } },
+      repAccounts: { select: { id: true, code: true, name: true, accountCategory: true } },
+      emsAccounts: { select: { id: true, code: true, name: true, accountCategory: true } },
       contacts: { orderBy: [{ isKeyPerson: 'desc' }, { createdAt: 'desc' }] },
       projects: {
         include: {
@@ -53,11 +59,23 @@ export async function PATCH(
   const { id } = await context.params;
   const body = await request.json();
 
+  const cleanRel = (val: unknown) => {
+    if (typeof val !== 'string' || !val.trim() || val === id) return null;
+    return val.trim();
+  };
+
   const updated = await prisma.account.update({
     where: { id },
     data: {
+      ...(body.erpCode !== undefined ? { erpCode: body.erpCode?.trim() || null } : {}),
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.nameEn !== undefined ? { nameEn: body.nameEn || null } : {}),
+      ...(body.nameKana !== undefined ? { nameKana: body.nameKana || null } : {}),
+      ...(body.shortName !== undefined ? { shortName: body.shortName || null } : {}),
+      ...(body.accountCategory !== undefined ? { accountCategory: body.accountCategory } : {}),
+      ...(body.salesChannel !== undefined ? { salesChannel: body.salesChannel } : {}),
+      ...(body.accountStatus !== undefined ? { accountStatus: body.accountStatus } : {}),
+      ...(body.country !== undefined ? { country: body.country || null } : {}),
       ...(body.industry !== undefined ? { industry: body.industry || null } : {}),
       ...(body.rank !== undefined ? { rank: body.rank } : {}),
       ...(body.monthlyVisitTarget !== undefined
@@ -74,8 +92,13 @@ export async function PATCH(
       ...(body.description !== undefined ? { description: body.description || null } : {}),
       ...(body.ownerId !== undefined ? { ownerId: body.ownerId || null } : {}),
       ...(body.parentAccountId !== undefined
-        ? { parentAccountId: body.parentAccountId || null }
+        ? { parentAccountId: cleanRel(body.parentAccountId) }
         : {}),
+      ...(body.distributorAccountId !== undefined
+        ? { distributorAccountId: cleanRel(body.distributorAccountId) }
+        : {}),
+      ...(body.repAccountId !== undefined ? { repAccountId: cleanRel(body.repAccountId) } : {}),
+      ...(body.emsAccountId !== undefined ? { emsAccountId: cleanRel(body.emsAccountId) } : {}),
     },
   });
 

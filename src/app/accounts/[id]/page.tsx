@@ -25,18 +25,24 @@ import { Modal } from '@/components/Modal';
 import { AttachmentPanel, AttachmentItem } from '@/components/AttachmentPanel';
 import { useAuth } from '@/components/AuthContext';
 import {
+  ACCOUNT_CATEGORIES,
+  ACCOUNT_STATUSES,
   BUSINESS_CATEGORIES,
   DEAL_TYPES,
   OPPORTUNITY_STAGES,
   PROJECT_STATUSES,
+  SALES_CHANNELS,
   SALES_TYPES,
   formatCurrency,
   formatDate,
+  getAccountCategoryMeta,
+  getAccountStatusMeta,
   getActivityTypeLabel,
   getBusinessCategoryMeta,
   getDealTypeMeta,
   getProjectStatusMeta,
   getQuoteStatusLabel,
+  getSalesChannelMeta,
   getSalesTypeMeta,
   getStageMeta,
 } from '@/lib/constants';
@@ -70,11 +76,37 @@ interface AccountFolderItem {
   opportunities: AccountOppItem[];
 }
 
-interface AccountDetail {
+interface AccountContactItem {
+  id: string;
+  lastName: string;
+  firstName: string;
+  department?: string | null;
+  title?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  notes?: string | null;
+  isKeyPerson: boolean;
+}
+
+interface AccountOptionRef {
   id: string;
   code: string;
   name: string;
+  accountCategory?: string;
+}
+
+interface AccountDetail {
+  id: string;
+  code: string;
+  erpCode?: string | null;
+  name: string;
   nameEn?: string | null;
+  nameKana?: string | null;
+  shortName?: string | null;
+  accountCategory: string;
+  salesChannel: string;
+  accountStatus: string;
+  country?: string | null;
   industry?: string | null;
   website?: string | null;
   phone?: string | null;
@@ -82,19 +114,21 @@ interface AccountDetail {
   rank: string;
   monthlyVisitTarget?: number | null;
   description?: string | null;
+  parentAccountId?: string | null;
   parentAccount?: { id: string; name: string } | null;
   childAccounts: Array<{ id: string; code: string; name: string }>;
-  owner?: { name: string } | null;
-  contacts: Array<{
-    id: string;
-    lastName: string;
-    firstName: string;
-    department?: string | null;
-    title?: string | null;
-    email?: string | null;
-    phone?: string | null;
-    isKeyPerson: boolean;
-  }>;
+  distributorAccountId?: string | null;
+  distributorAccount?: AccountOptionRef | null;
+  repAccountId?: string | null;
+  repAccount?: AccountOptionRef | null;
+  emsAccountId?: string | null;
+  emsAccount?: AccountOptionRef | null;
+  distributedAccounts?: AccountOptionRef[];
+  repAccounts?: AccountOptionRef[];
+  emsAccounts?: AccountOptionRef[];
+  ownerId?: string | null;
+  owner?: { id?: string; name: string } | null;
+  contacts: AccountContactItem[];
   projects: AccountFolderItem[];
   opportunities: AccountOppItem[];
   activities: Array<{
@@ -121,6 +155,8 @@ export default function AccountDetailPage() {
   const router = useRouter();
   const { canDelete } = useAuth();
   const [account, setAccount] = useState<AccountDetail | null>(null);
+  const [allAccounts, setAllAccounts] = useState<AccountOptionRef[]>([]);
+  const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string }>>([]);
   const [tab, setTab] = useState<
     'opportunities' | 'contacts' | 'activities' | 'quotes' | 'attachments'
   >('opportunities');
@@ -132,6 +168,20 @@ export default function AccountDetailPage() {
   } | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null); // folderId or '__ROOT__'
   const [editOpen, setEditOpen] = useState(false);
+
+  // Contact create / edit modal state
+  const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<AccountContactItem | null>(null);
+  const [contactForm, setContactForm] = useState({
+    lastName: '',
+    firstName: '',
+    department: '',
+    title: '',
+    email: '',
+    phone: '',
+    notes: '',
+    isKeyPerson: false,
+  });
 
   // Folder create / edit modal state
   const [folderModalOpen, setFolderModalOpen] = useState(false);
@@ -158,26 +208,49 @@ export default function AccountDetailPage() {
   });
 
   const [editForm, setEditForm] = useState({
+    erpCode: '',
     name: '',
     nameEn: '',
+    nameKana: '',
+    accountCategory: 'SET_MAKER',
+    salesChannel: 'DIRECT',
+    accountStatus: 'ACTIVE',
+    country: '',
     industry: '',
     rank: 'B',
     monthlyVisitTarget: '',
     phone: '',
     website: '',
     address: '',
+    parentAccountId: '',
+    distributorAccountId: '',
+    repAccountId: '',
+    emsAccountId: '',
+    ownerId: '',
     description: '',
   });
 
   const loadAccount = useCallback(async () => {
     if (!params?.id) return;
-    const res = await fetch(`/api/accounts/${params.id}`);
+    const [res, accListRes, usrRes] = await Promise.all([
+      fetch(`/api/accounts/${params.id}`),
+      fetch('/api/accounts'),
+      fetch('/api/users'),
+    ]);
+    if (accListRes.ok) setAllAccounts(await accListRes.json());
+    if (usrRes.ok) setAllUsers(await usrRes.json());
     if (res.ok) {
       const data: AccountDetail = await res.json();
       setAccount(data);
       setEditForm({
+        erpCode: data.erpCode ?? '',
         name: data.name,
         nameEn: data.nameEn ?? '',
+        nameKana: data.nameKana ?? '',
+        accountCategory: data.accountCategory || 'SET_MAKER',
+        salesChannel: data.salesChannel || 'DIRECT',
+        accountStatus: data.accountStatus || 'ACTIVE',
+        country: data.country ?? '',
         industry: data.industry ?? '',
         rank: data.rank,
         monthlyVisitTarget:
@@ -187,6 +260,11 @@ export default function AccountDetailPage() {
         phone: data.phone ?? '',
         website: data.website ?? '',
         address: data.address ?? '',
+        parentAccountId: data.parentAccountId ?? data.parentAccount?.id ?? '',
+        distributorAccountId: data.distributorAccountId ?? data.distributorAccount?.id ?? '',
+        repAccountId: data.repAccountId ?? data.repAccount?.id ?? '',
+        emsAccountId: data.emsAccountId ?? data.emsAccount?.id ?? '',
+        ownerId: data.ownerId ?? data.owner?.id ?? '',
         description: data.description ?? '',
       });
     }
@@ -195,6 +273,73 @@ export default function AccountDetailPage() {
   useEffect(() => {
     loadAccount();
   }, [loadAccount]);
+
+  const openCreateContact = () => {
+    setEditingContact(null);
+    setContactForm({
+      lastName: '',
+      firstName: '',
+      department: '',
+      title: '',
+      email: '',
+      phone: '',
+      notes: '',
+      isKeyPerson: false,
+    });
+    setContactModalOpen(true);
+  };
+
+  const openEditContact = (c: AccountContactItem) => {
+    setEditingContact(c);
+    setContactForm({
+      lastName: c.lastName,
+      firstName: c.firstName,
+      department: c.department ?? '',
+      title: c.title ?? '',
+      email: c.email ?? '',
+      phone: c.phone ?? '',
+      notes: c.notes ?? '',
+      isKeyPerson: c.isKeyPerson,
+    });
+    setContactModalOpen(true);
+  };
+
+  const handleSaveContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!account) return;
+    const url = editingContact ? `/api/contacts/${editingContact.id}` : '/api/contacts';
+    const method = editingContact ? 'PATCH' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...contactForm, accountId: account.id }),
+    });
+    if (res.ok) {
+      setContactModalOpen(false);
+      setEditingContact(null);
+      loadAccount();
+    }
+  };
+
+  const handleToggleContactKeyPerson = async (c: AccountContactItem) => {
+    const res = await fetch(`/api/contacts/${c.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isKeyPerson: !c.isKeyPerson }),
+    });
+    if (res.ok) loadAccount();
+  };
+
+  const handleDeleteContact = async (c: AccountContactItem) => {
+    if (!confirm(`取引先責任者「${c.lastName} ${c.firstName}」を削除しますか？`)) return;
+    const res = await fetch(`/api/contacts/${c.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      loadAccount();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || '削除に失敗しました');
+    }
+  };
 
   const toggleCollapse = (folderId: string) => {
     setCollapsedIds((prev) => {
@@ -765,14 +910,44 @@ export default function AccountDetailPage() {
               <Building2 className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-xs text-slate-400">{account.code}</span>
+                {account.erpCode && (
+                  <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0b5cab]">
+                    基幹: {account.erpCode}
+                  </span>
+                )}
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                    getAccountCategoryMeta(account.accountCategory).badgeClass
+                  }`}
+                >
+                  {getAccountCategoryMeta(account.accountCategory).label}
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                    getSalesChannelMeta(account.salesChannel).badgeClass
+                  }`}
+                >
+                  {getSalesChannelMeta(account.salesChannel).label}
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                    getAccountStatusMeta(account.accountStatus).badgeClass
+                  }`}
+                >
+                  {getAccountStatusMeta(account.accountStatus).label}
+                </span>
                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">
                   Rank {account.rank}
                 </span>
               </div>
-              <h1 className="mt-0.5 text-xl font-bold text-slate-900">{account.name}</h1>
-              {account.nameEn && <p className="text-xs text-slate-400">{account.nameEn}</p>}
+              <h1 className="mt-1 text-xl font-bold text-slate-900">{account.name}</h1>
+              {(account.nameKana || account.nameEn) && (
+                <p className="text-xs text-slate-400">
+                  {[account.nameKana, account.nameEn].filter(Boolean).join(' / ')}
+                </p>
+              )}
             </div>
           </div>
 
@@ -785,8 +960,10 @@ export default function AccountDetailPage() {
               </div>
             </div>
             <div>
-              <div className="text-slate-400">業種</div>
-              <div className="mt-0.5 font-medium text-slate-800">{account.industry ?? '—'}</div>
+              <div className="text-slate-400">業種 / 所在国</div>
+              <div className="mt-0.5 font-medium text-slate-800">
+                {[account.industry, account.country].filter(Boolean).join(' ・ ') || '—'}
+              </div>
             </div>
             <div>
               <div className="text-slate-400">主幹担当</div>
@@ -809,6 +986,92 @@ export default function AccountDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Partner / Channel Relationships */}
+        {(account.distributorAccount ||
+          account.repAccount ||
+          account.emsAccount ||
+          (account.distributedAccounts && account.distributedAccounts.length > 0) ||
+          (account.repAccounts && account.repAccounts.length > 0) ||
+          (account.emsAccounts && account.emsAccounts.length > 0)) && (
+          <div className="mt-3 flex flex-wrap gap-3 border-t border-slate-100 pt-3 text-xs">
+            {account.distributorAccount && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 border border-amber-200 px-2.5 py-1 text-amber-900">
+                <span className="font-semibold">経由代理店・商社:</span>
+                <Link
+                  href={`/accounts/${account.distributorAccount.id}`}
+                  className="font-medium underline hover:text-amber-700"
+                >
+                  {account.distributorAccount.name}
+                </Link>
+              </span>
+            )}
+            {account.repAccount && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-violet-50 border border-violet-200 px-2.5 py-1 text-violet-900">
+                <span className="font-semibold">担当REP:</span>
+                <Link
+                  href={`/accounts/${account.repAccount.id}`}
+                  className="font-medium underline hover:text-violet-700"
+                >
+                  {account.repAccount.name}
+                </Link>
+              </span>
+            )}
+            {account.emsAccount && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-teal-50 border border-teal-200 px-2.5 py-1 text-teal-900">
+                <span className="font-semibold">EMS先:</span>
+                <Link
+                  href={`/accounts/${account.emsAccount.id}`}
+                  className="font-medium underline hover:text-teal-700"
+                >
+                  {account.emsAccount.name}
+                </Link>
+              </span>
+            )}
+            {account.distributedAccounts && account.distributedAccounts.length > 0 && (
+              <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-slate-50 border border-slate-200 px-2.5 py-1 text-slate-700">
+                <span className="font-semibold">担当顧客（代理店経由）:</span>
+                {account.distributedAccounts.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/accounts/${c.id}`}
+                    className="text-[#0b5cab] hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </span>
+            )}
+            {account.repAccounts && account.repAccounts.length > 0 && (
+              <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-slate-50 border border-slate-200 px-2.5 py-1 text-slate-700">
+                <span className="font-semibold">担当顧客（REP）:</span>
+                {account.repAccounts.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/accounts/${c.id}`}
+                    className="text-[#0b5cab] hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </span>
+            )}
+            {account.emsAccounts && account.emsAccounts.length > 0 && (
+              <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-slate-50 border border-slate-200 px-2.5 py-1 text-slate-700">
+                <span className="font-semibold">受託先顧客（EMS）:</span>
+                {account.emsAccounts.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/accounts/${c.id}`}
+                    className="text-[#0b5cab] hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-5 border-t border-slate-100 pt-4 text-xs text-slate-600">
           {account.phone && (
@@ -975,28 +1238,92 @@ export default function AccountDetailPage() {
           )}
 
           {tab === 'contacts' && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {account.contacts.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-lg border border-slate-200 p-3.5 flex items-start justify-between"
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-slate-500">
+                  ★アイコンのクリックで決裁者・キーマンのON/OFFを切り替えられます。
+                </p>
+                <button
+                  type="button"
+                  onClick={openCreateContact}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0b5cab] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#084887]"
                 >
-                  <div>
-                    <div className="flex items-center gap-1.5 font-medium text-slate-900">
-                      {c.lastName} {c.firstName}
-                      {c.isKeyPerson && (
-                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      )}
+                  <Plus className="h-3.5 w-3.5" />
+                  責任者を追加
+                </button>
+              </div>
+              {account.contacts.length === 0 ? (
+                <p className="text-sm text-slate-400">登録されている取引先責任者はまだありません</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {account.contacts.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-lg border border-slate-200 p-3.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleContactKeyPerson(c)}
+                            title={
+                              c.isKeyPerson
+                                ? 'キーマン指定を解除'
+                                : '決裁者・キーマンとしてマーク'
+                            }
+                            className="rounded p-0.5 hover:bg-amber-50"
+                          >
+                            <Star
+                              className={`h-4 w-4 transition-colors ${
+                                c.isKeyPerson
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-slate-300 hover:text-amber-400'
+                              }`}
+                            />
+                          </button>
+                          <span>
+                            {c.lastName} {c.firstName}
+                          </span>
+                          {c.isKeyPerson && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                              キーマン
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          {[c.department, c.title].filter(Boolean).join(' / ') || '—'}
+                        </div>
+                        <div className="mt-1.5 text-xs text-slate-500">
+                          {c.email ?? '—'} / {c.phone ?? '—'}
+                        </div>
+                        {c.notes && (
+                          <p className="mt-1 text-xs text-slate-500 whitespace-pre-wrap">{c.notes}</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditContact(c)}
+                          title="責任者を編集"
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteContact(c)}
+                            title="責任者を削除"
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {c.department ?? ''} {c.title ?? ''}
-                    </div>
-                    <div className="mt-1.5 text-xs text-slate-500">
-                      {c.email ?? '—'} / {c.phone ?? '—'}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
 
@@ -1060,10 +1387,15 @@ export default function AccountDetailPage() {
       </div>
 
       {/* Edit Account Modal */}
-      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="取引先情報の編集">
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="取引先情報の編集"
+        maxWidthClass="max-w-2xl"
+      >
         <form onSubmit={handleEditSave} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">取引先名 *</label>
               <input
                 required
@@ -1072,7 +1404,26 @@ export default function AccountDetailPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                基幹システム取引先コード (ERP)
+              </label>
+              <input
+                value={editForm.erpCode}
+                onChange={(e) => setEditForm({ ...editForm, erpCode: e.target.value })}
+                placeholder="例: ERP-10001"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">カナ表記</label>
+              <input
+                value={editForm.nameKana}
+                onChange={(e) => setEditForm({ ...editForm, nameKana: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">英語表記</label>
               <input
                 value={editForm.nameEn}
@@ -1080,11 +1431,144 @@ export default function AccountDetailPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+
+            <div className="sm:col-span-2 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  取引先分類
+                </label>
+                <select
+                  value={editForm.accountCategory}
+                  onChange={(e) => setEditForm({ ...editForm, accountCategory: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                >
+                  {ACCOUNT_CATEGORIES.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  商流区分
+                </label>
+                <select
+                  value={editForm.salesChannel}
+                  onChange={(e) => setEditForm({ ...editForm, salesChannel: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                >
+                  {SALES_CHANNELS.map((sc) => (
+                    <option key={sc.key} value={sc.key}>
+                      {sc.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  取引状態
+                </label>
+                <select
+                  value={editForm.accountStatus}
+                  onChange={(e) => setEditForm({ ...editForm, accountStatus: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                >
+                  {ACCOUNT_STATUSES.map((st) => (
+                    <option key={st.key} value={st.key}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                経由代理店・商社
+              </label>
+              <select
+                value={editForm.distributorAccountId}
+                onChange={(e) => setEditForm({ ...editForm, distributorAccountId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">なし</option>
+                {allAccounts
+                  .filter((a) => a.id !== account.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">担当 REP</label>
+              <select
+                value={editForm.repAccountId}
+                onChange={(e) => setEditForm({ ...editForm, repAccountId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">なし</option>
+                {allAccounts
+                  .filter((a) => a.id !== account.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">EMS先</label>
+              <select
+                value={editForm.emsAccountId}
+                onChange={(e) => setEditForm({ ...editForm, emsAccountId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">なし</option>
+                {allAccounts
+                  .filter((a) => a.id !== account.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                親グループ取引先
+              </label>
+              <select
+                value={editForm.parentAccountId}
+                onChange={(e) => setEditForm({ ...editForm, parentAccountId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">なし</option>
+                {allAccounts
+                  .filter((a) => a.id !== account.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">業種</label>
               <input
                 value={editForm.industry}
                 onChange={(e) => setEditForm({ ...editForm, industry: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">所在国</label>
+              <input
+                value={editForm.country}
+                onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1113,6 +1597,21 @@ export default function AccountDetailPage() {
                 onChange={(e) => setEditForm({ ...editForm, monthlyVisitTarget: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">主幹担当</label>
+              <select
+                value={editForm.ownerId}
+                onChange={(e) => setEditForm({ ...editForm, ownerId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">未設定</option>
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">電話番号</label>
@@ -1161,6 +1660,110 @@ export default function AccountDetailPage() {
               className="rounded-lg bg-[#0b5cab] px-4 py-2 text-sm font-medium text-white hover:bg-[#084887]"
             >
               保存する
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create / Edit Contact Modal */}
+      <Modal
+        open={contactModalOpen}
+        onClose={() => {
+          setContactModalOpen(false);
+          setEditingContact(null);
+        }}
+        title={editingContact ? '取引先責任者の編集' : '取引先責任者の追加'}
+      >
+        <form onSubmit={handleSaveContact} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">姓 *</label>
+              <input
+                required
+                value={contactForm.lastName}
+                onChange={(e) => setContactForm({ ...contactForm, lastName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">名</label>
+              <input
+                value={contactForm.firstName}
+                onChange={(e) => setContactForm({ ...contactForm, firstName: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">部署</label>
+              <input
+                value={contactForm.department}
+                onChange={(e) => setContactForm({ ...contactForm, department: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">役職</label>
+              <input
+                value={contactForm.title}
+                onChange={(e) => setContactForm({ ...contactForm, title: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">メール</label>
+              <input
+                type="email"
+                value={contactForm.email}
+                onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">電話</label>
+              <input
+                value={contactForm.phone}
+                onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">メモ</label>
+              <textarea
+                rows={2}
+                value={contactForm.notes}
+                onChange={(e) => setContactForm({ ...contactForm, notes: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-center gap-2">
+              <input
+                id="accContactIsKeyPerson"
+                type="checkbox"
+                checked={contactForm.isKeyPerson}
+                onChange={(e) => setContactForm({ ...contactForm, isKeyPerson: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300 text-[#0b5cab]"
+              />
+              <label htmlFor="accContactIsKeyPerson" className="text-sm text-slate-700">
+                決裁者・キーマンとしてマーク（★）
+              </label>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setContactModalOpen(false);
+                setEditingContact(null);
+              }}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+            >
+              キャンセル
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-[#0b5cab] px-4 py-2 text-sm font-medium text-white hover:bg-[#084887]"
+            >
+              {editingContact ? '保存する' : '追加する'}
             </button>
           </div>
         </form>

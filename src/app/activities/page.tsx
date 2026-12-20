@@ -13,6 +13,7 @@ import {
   Trash2,
   Paperclip,
   X,
+  Pencil,
 } from 'lucide-react';
 import { Modal } from '@/components/Modal';
 import { AttachmentItem } from '@/components/AttachmentPanel';
@@ -56,6 +57,7 @@ export default function ActivitiesPage() {
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
 
   // AI assist & attachments state
   const [aiText, setAiText] = useState('');
@@ -114,6 +116,7 @@ export default function ActivitiesPage() {
       opportunityId: '',
       ownerId: user?.id ?? '',
     });
+    setEditingActivity(null);
     setAiText('');
     setAiEvaluated(false);
     setAiMode(null);
@@ -125,6 +128,24 @@ export default function ActivitiesPage() {
 
   const openModal = () => {
     resetForm();
+    setModalOpen(true);
+  };
+
+  const openEditModal = (act: Activity) => {
+    resetForm();
+    setEditingActivity(act);
+    setForm({
+      type: act.type || 'VISIT',
+      subject: act.subject || '',
+      description: act.description || '',
+      activityDate: act.activityDate ? act.activityDate.slice(0, 10) : '',
+      nextActionDate: act.nextActionDate ? act.nextActionDate.slice(0, 10) : '',
+      attendees: act.attendees || '',
+      companions: act.companions || '',
+      accountId: act.account?.id || '',
+      opportunityId: act.opportunity?.id || '',
+      ownerId: act.owner?.id || '',
+    });
     setModalOpen(true);
   };
 
@@ -261,21 +282,24 @@ export default function ActivitiesPage() {
     return null;
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/activities', {
-        method: 'POST',
+      const url = editingActivity ? `/api/activities/${editingActivity.id}` : '/api/activities';
+      const method = editingActivity ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
       if (res.ok) {
-        const created = await res.json();
+        const saved = await res.json();
+        const targetId = editingActivity ? editingActivity.id : saved.id;
         for (const f of pendingFiles) {
           const fd = new FormData();
           fd.append('file', f);
-          fd.append('activityId', created.id);
+          fd.append('activityId', targetId);
           if (form.accountId) fd.append('accountId', form.accountId);
           if (form.opportunityId) fd.append('opportunityId', form.opportunityId);
           await fetch('/api/attachments', { method: 'POST', body: fd });
@@ -363,12 +387,20 @@ export default function ActivitiesPage() {
                 </span>
                 {a.owner && <span className="text-xs text-slate-400">担当: {a.owner.name}</span>}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {a.nextActionDate && (
                   <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                     次回予定: {formatDate(a.nextActionDate)}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={() => openEditModal(a)}
+                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0b5cab]"
+                  title="編集"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
                 {canDelete && (
                   <button
                     type="button"
@@ -429,13 +461,21 @@ export default function ActivitiesPage() {
       {/* Activity Modal with AI Document Auto-Fill */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="活動・商談履歴を記録（AIドキュメント自動入力対応）"
+        onClose={() => {
+          setModalOpen(false);
+          setEditingActivity(null);
+        }}
+        title={
+          editingActivity
+            ? '活動・商談履歴を編集'
+            : '活動・商談履歴を記録（AIドキュメント自動入力対応）'
+        }
         maxWidthClass="max-w-3xl"
       >
         <div className="space-y-5">
-          {/* AI Upload & Paste Panel */}
-          <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
+          {/* AI Upload & Paste Panel (create mode only) */}
+          {!editingActivity && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Sparkles className="h-4 w-4 text-[#0b5cab]" />
@@ -552,9 +592,10 @@ export default function ActivitiesPage() {
               </div>
             )}
           </div>
+          )}
 
           {/* Activity Form */}
-          <form onSubmit={handleCreate} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1 flex items-center text-xs font-medium text-slate-700">
@@ -637,14 +678,14 @@ export default function ActivitiesPage() {
               </div>
               <div>
                 <label className="mb-1 flex items-center text-xs font-medium text-slate-700">
-                  面談者 *
-                  {renderFieldBadge('attendees', true)}
+                  面談者{!editingActivity ? ' *' : ''}
+                  {renderFieldBadge('attendees', !editingActivity)}
                 </label>
                 <input
-                  required
+                  required={!editingActivity}
                   value={form.attendees}
                   onChange={(e) => updateField('attendees', e.target.value)}
-                  className={getFieldClass('attendees', true)}
+                  className={getFieldClass('attendees', !editingActivity)}
                 />
               </div>
               <div>
@@ -677,15 +718,15 @@ export default function ActivitiesPage() {
               </div>
               <div>
                 <label className="mb-1 flex items-center text-xs font-medium text-slate-700">
-                  次回予定日 *
-                  {renderFieldBadge('nextActionDate', true)}
+                  次回予定日{!editingActivity ? ' *' : ''}
+                  {renderFieldBadge('nextActionDate', !editingActivity)}
                 </label>
                 <input
                   type="date"
-                  required
+                  required={!editingActivity}
                   value={form.nextActionDate}
                   onChange={(e) => updateField('nextActionDate', e.target.value)}
-                  className={getFieldClass('nextActionDate', true)}
+                  className={getFieldClass('nextActionDate', !editingActivity)}
                 />
               </div>
               <div className="sm:col-span-2">
@@ -705,7 +746,8 @@ export default function ActivitiesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <Paperclip className="h-3.5 w-3.5 text-[#0b5cab]" />
-                    商談資料・添付ファイル ({pendingFiles.length})
+                    {editingActivity ? '追加添付ファイル' : '商談資料・添付ファイル'} (
+                    {pendingFiles.length})
                   </span>
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     <Plus className="h-3.5 w-3.5" />
@@ -756,7 +798,10 @@ export default function ActivitiesPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingActivity(null);
+                }}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 キャンセル
@@ -766,7 +811,7 @@ export default function ActivitiesPage() {
                 disabled={saving}
                 className="rounded-lg bg-[#0b5cab] px-4 py-2 text-sm font-medium text-white hover:bg-[#084887] disabled:opacity-50"
               >
-                {saving ? '保存中...' : '保存する'}
+                {saving ? '保存中...' : editingActivity ? '更新する' : '保存する'}
               </button>
             </div>
           </form>

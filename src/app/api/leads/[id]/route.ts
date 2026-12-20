@@ -15,6 +15,8 @@ export async function PATCH(
       ...(body.lastName !== undefined ? { lastName: body.lastName } : {}),
       ...(body.firstName !== undefined ? { firstName: body.firstName } : {}),
       ...(body.title !== undefined ? { title: body.title || null } : {}),
+      ...(body.email !== undefined ? { email: body.email || null } : {}),
+      ...(body.phone !== undefined ? { phone: body.phone || null } : {}),
       ...(body.status !== undefined ? { status: body.status } : {}),
       ...(body.rating !== undefined ? { rating: body.rating } : {}),
       ...(body.source !== undefined ? { source: body.source } : {}),
@@ -22,6 +24,7 @@ export async function PATCH(
         ? { estimatedAmount: body.estimatedAmount ? Number(body.estimatedAmount) : null }
         : {}),
       ...(body.industry !== undefined ? { industry: body.industry || null } : {}),
+      ...(body.ownerId !== undefined ? { ownerId: body.ownerId || null } : {}),
       ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
     },
   });
