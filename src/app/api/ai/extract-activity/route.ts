@@ -287,6 +287,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     mode,
     fileName,
+    sourceText: rawText.slice(0, 8000),
     extracted,
     filledFields,
     missingRequiredFields,

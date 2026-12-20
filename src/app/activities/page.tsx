@@ -39,19 +39,6 @@ interface OptionItem {
   name: string;
 }
 
-const SAMPLE_MINUTES = `件名: 次世代EV制御プラットフォーム 最終仕様および量産スケジュール確認
-日時: 2026/12/18
-形式: Web会議 (Teams)
-取引先: アペックス・モビリティ株式会社
-面談者: 中村 由紀 氏（次世代開発本部 チーフエンジニア）
-同行者: 田中 健太（営業部長）
-
-【商談内容】
-・高信頼パワーユニットモジュールの最終信頼性試験レポートを共有し、技術要件は全項目合格を確認。
-・量産初期ロット350台の納期条件について協議。2027年Q1出荷開始で合意方向。
-・価格面は5%ボリュームディスカウントの稟議を先方購買部へ回付予定。
-・次回は最終見積書と品質保証書の正式提出を行う予定（日程は先方確認後に確定）。`;
-
 const REQUIRED_FIELD_LABELS: Record<string, string> = {
   subject: '件名',
   activityDate: '実施日',
@@ -77,6 +64,7 @@ export default function ActivitiesPage() {
   const [aiMode, setAiMode] = useState<'gemini' | 'heuristic' | null>(null);
   const [aiFilledFields, setAiFilledFields] = useState<Set<string>>(new Set());
   const [aiFileName, setAiFileName] = useState('');
+  const [aiError, setAiError] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -131,20 +119,19 @@ export default function ActivitiesPage() {
     setAiMode(null);
     setAiFilledFields(new Set());
     setAiFileName('');
+    setAiError('');
     setPendingFiles([]);
   };
 
-  const openModal = (withSample = false) => {
+  const openModal = () => {
     resetForm();
-    if (withSample) {
-      setAiText(SAMPLE_MINUTES);
-    }
     setModalOpen(true);
   };
 
   const applyAiResult = (data: {
     mode: 'gemini' | 'heuristic';
     fileName?: string;
+    sourceText?: string;
     extracted: Record<string, string>;
     filledFields: string[];
   }) => {
@@ -165,13 +152,18 @@ export default function ActivitiesPage() {
     setAiFilledFields(new Set(data.filledFields));
     setAiMode(data.mode);
     setAiEvaluated(true);
+    setAiError('');
     if (data.fileName) setAiFileName(data.fileName);
+    if (typeof data.sourceText === 'string') setAiText(data.sourceText);
   };
 
   const handleAiFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setAiLoading(true);
+    setAiError('');
+    setAiFileName(file.name);
+    setAiText('');
     try {
       // Automatically queue the uploaded document as an attachment to save alongside the activity
       setPendingFiles((prev) =>
@@ -185,7 +177,12 @@ export default function ActivitiesPage() {
       });
       if (res.ok) {
         applyAiResult(await res.json());
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setAiError(err.error || 'ファイルの読み取りに失敗しました');
       }
+    } catch {
+      setAiError('通信エラーが発生しました。もう一度お試しください。');
     } finally {
       setAiLoading(false);
       e.target.value = '';
@@ -196,6 +193,7 @@ export default function ActivitiesPage() {
     const targetText = (overrideText ?? aiText).trim();
     if (!targetText) return;
     setAiLoading(true);
+    setAiError('');
     try {
       const res = await fetch('/api/ai/extract-activity', {
         method: 'POST',
@@ -204,7 +202,12 @@ export default function ActivitiesPage() {
       });
       if (res.ok) {
         applyAiResult(await res.json());
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setAiError(err.error || 'テキストの解析に失敗しました');
       }
+    } catch {
+      setAiError('通信エラーが発生しました。もう一度お試しください。');
     } finally {
       setAiLoading(false);
     }
@@ -304,19 +307,11 @@ export default function ActivitiesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => openModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#0b5cab]/30 bg-blue-50 px-3.5 py-2 text-sm font-medium text-[#0b5cab] hover:bg-blue-100"
-          >
-            <Sparkles className="h-4 w-4" />
-            AIドキュメントから記録
-          </button>
-          <button
-            type="button"
-            onClick={() => openModal(false)}
+            onClick={openModal}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b5cab] px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-[#084887]"
           >
             <Plus className="h-4 w-4" />
-            活動を記録
+            活動・商談を記録
           </button>
         </div>
       </div>
@@ -452,19 +447,13 @@ export default function ActivitiesPage() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAiText(SAMPLE_MINUTES);
-                    handleAiTextAnalyze(SAMPLE_MINUTES);
-                  }}
-                  className="rounded-md bg-white border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  サンプル議事録で試す
-                </button>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white border border-sky-300 px-2.5 py-1 text-xs font-medium text-[#0b5cab] hover:bg-sky-50">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white border border-sky-300 px-3 py-1.5 text-xs font-semibold text-[#0b5cab] hover:bg-sky-50">
                   <FileUp className="h-3.5 w-3.5" />
-                  {aiFileName ? aiFileName : 'ファイル選択 (.docx / .xlsx / .txt)'}
+                  {aiLoading && aiFileName
+                    ? `${aiFileName} を解析中...`
+                    : aiFileName
+                    ? `読込済: ${aiFileName}`
+                    : 'ファイル選択 (.docx / .xlsx / .txt)'}
                   <input
                     type="file"
                     accept=".docx,.xlsx,.xls,.txt,.md"
@@ -475,23 +464,56 @@ export default function ActivitiesPage() {
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <textarea
-                rows={3}
-                value={aiText}
-                onChange={(e) => setAiText(e.target.value)}
-                placeholder="議事録・商談メモを貼り付けるか、右上のボタンから Word(.docx) / Excel(.xlsx) / テキストファイルをアップロードしてください..."
-                className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#0b5cab] focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={aiLoading || !aiText.trim()}
-                onClick={() => handleAiTextAnalyze()}
-                className="shrink-0 rounded-lg bg-[#0b5cab] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084887] disabled:opacity-40"
-              >
-                {aiLoading ? '解析中...' : 'AI自動入力'}
-              </button>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  {aiFileName
+                    ? `読み取った内容（${aiFileName}）— 編集して「AI自動入力」で再解析できます`
+                    : '議事録テキストを直接貼り付けるか、右上の「ファイル選択」からアップロードしてください'}
+                </span>
+                {(aiText || aiFileName) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiText('');
+                      setAiFileName('');
+                      setAiError('');
+                    }}
+                    className="text-slate-400 hover:text-slate-700"
+                  >
+                    クリア
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <textarea
+                  rows={4}
+                  value={aiText}
+                  onChange={(e) => setAiText(e.target.value)}
+                  placeholder={
+                    aiLoading
+                      ? 'ファイルを読み取ってAI解析中です...'
+                      : 'ここに議事録・商談メモを貼り付けるか、右上のボタンから Word(.docx) / Excel(.xlsx) / テキストファイルを選択してください'
+                  }
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#0b5cab] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={aiLoading || !aiText.trim()}
+                  onClick={() => handleAiTextAnalyze()}
+                  className="shrink-0 rounded-lg bg-[#0b5cab] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084887] disabled:opacity-40"
+                >
+                  {aiLoading ? '解析中...' : 'AI自動入力'}
+                </button>
+              </div>
             </div>
+
+            {aiError && (
+              <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{aiError}</span>
+              </div>
+            )}
 
             {/* AI Evaluation Banner: Highlight Missing Required Fields */}
             {aiEvaluated && (
