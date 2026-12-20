@@ -23,6 +23,7 @@ export async function PATCH(
       ...(body.estimatedAmount !== undefined
         ? { estimatedAmount: body.estimatedAmount ? Number(body.estimatedAmount) : null }
         : {}),
+      ...(body.currency !== undefined ? { currency: body.currency || 'JPY' } : {}),
       ...(body.industry !== undefined ? { industry: body.industry || null } : {}),
       ...(body.ownerId !== undefined ? { ownerId: body.ownerId || null } : {}),
       ...(body.notes !== undefined ? { notes: body.notes || null } : {}),

@@ -6,7 +6,9 @@ import { Plus, ArrowRightCircle, Search, Flame, Camera, Pencil, Trash2 } from 'l
 import { Modal } from '@/components/Modal';
 import { BusinessCardScanModal } from '@/components/BusinessCardScanModal';
 import { useAuth } from '@/components/AuthContext';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
+  CURRENCIES,
   LEAD_STATUSES,
   LEAD_SOURCES,
   formatCurrency,
@@ -26,6 +28,7 @@ interface Lead {
   status: string;
   rating: string;
   estimatedAmount?: number | null;
+  currency?: string | null;
   industry?: string | null;
   notes?: string | null;
   owner?: { id: string; name: string } | null;
@@ -48,6 +51,7 @@ const EMPTY_FORM = {
   status: 'NEW',
   rating: 'WARM',
   estimatedAmount: '',
+  currency: 'JPY',
   industry: '',
   ownerId: '',
   notes: '',
@@ -58,6 +62,7 @@ const EDITABLE_LEAD_STATUSES = LEAD_STATUSES.filter((s) => s.key !== 'CONVERTED'
 export default function LeadsPage() {
   const router = useRouter();
   const { canDelete } = useAuth();
+  const { formatJpyEquivalent } = useCurrency();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -106,6 +111,7 @@ export default function LeadsPage() {
       status: lead.status || 'NEW',
       rating: lead.rating || 'WARM',
       estimatedAmount: lead.estimatedAmount != null ? String(lead.estimatedAmount) : '',
+      currency: lead.currency || 'JPY',
       industry: lead.industry || '',
       ownerId: lead.owner?.id || '',
       notes: lead.notes || '',
@@ -332,7 +338,18 @@ export default function LeadsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-right font-medium text-slate-900">
-                      {lead.estimatedAmount ? formatCurrency(lead.estimatedAmount) : '—'}
+                      {lead.estimatedAmount ? (
+                        <div>
+                          <div>{formatCurrency(lead.estimatedAmount, lead.currency)}</div>
+                          {lead.currency && lead.currency !== 'JPY' && (
+                            <div className="text-[11px] font-normal text-slate-400">
+                              {formatJpyEquivalent(lead.estimatedAmount, lead.currency)}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
                       {lead.owner?.name ?? '—'}
@@ -502,13 +519,27 @@ export default function LeadsPage() {
               </div>
             )}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額（円）</label>
-              <input
-                type="number"
-                value={form.estimatedAmount}
-                onChange={(e) => setForm({ ...form, estimatedAmount: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
-              />
+              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額 / 通貨</label>
+              <div className="flex gap-1.5">
+                <select
+                  aria-label="通貨"
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-24 shrink-0 rounded-lg border border-slate-300 px-2 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  value={form.estimatedAmount}
+                  onChange={(e) => setForm({ ...form, estimatedAmount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">担当者</label>

@@ -19,7 +19,9 @@ import {
   GripVertical,
 } from 'lucide-react';
 import { Modal } from '@/components/Modal';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
+  CURRENCIES,
   OPPORTUNITY_STAGES,
   BUSINESS_CATEGORIES,
   DEAL_TYPES,
@@ -58,6 +60,7 @@ interface Opportunity {
   stage: string;
   probability: number;
   amount: number;
+  currency?: string | null;
   closeDate?: string | null;
   rank: string;
   monthlyVisitTarget?: number | null;
@@ -65,7 +68,7 @@ interface Opportunity {
   annualVolume?: number | null;
   competitor?: string | null;
   nextStep?: string | null;
-  account: { id: string; name: string };
+  account: { id: string; name: string; currency?: string | null };
   owner?: { id: string; name: string } | null;
   _count?: { activities: number; quotes: number; attachments: number };
 }
@@ -73,6 +76,7 @@ interface Opportunity {
 interface OptionItem {
   id: string;
   name: string;
+  currency?: string | null;
 }
 
 interface ProjectOption {
@@ -87,6 +91,7 @@ interface ProjectOption {
 }
 
 export default function OpportunitiesPage() {
+  const { toJpy, formatJpyEquivalent } = useCurrency();
   const [opps, setOpps] = useState<Opportunity[]>([]);
   const [accounts, setAccounts] = useState<OptionItem[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -116,6 +121,7 @@ export default function OpportunitiesPage() {
     salesType: 'NEW_BUSINESS',
     stage: 'QUALIFICATION',
     amount: '',
+    currency: 'JPY',
     closeDate: '',
     rank: 'B',
     monthlyVisitTarget: '',
@@ -167,6 +173,7 @@ export default function OpportunitiesPage() {
         salesType: 'NEW_BUSINESS',
         stage: 'QUALIFICATION',
         amount: '',
+        currency: 'JPY',
         closeDate: '',
         rank: 'B',
         monthlyVisitTarget: '',
@@ -214,6 +221,8 @@ export default function OpportunitiesPage() {
       'ステージ',
       '確度(%)',
       '見込金額',
+      '通貨',
+      '円換算額(JPY)',
       '月間目標訪問回数',
       '量産開始年月',
       '完了予定日',
@@ -232,6 +241,8 @@ export default function OpportunitiesPage() {
         getStageMeta(o.stage).label,
         o.probability,
         o.amount,
+        o.currency || 'JPY',
+        toJpy(o.amount, o.currency),
         o.monthlyVisitTarget ?? '',
         o.massProdStartMonth ?? '',
         formatDate(o.closeDate),
@@ -282,11 +293,14 @@ export default function OpportunitiesPage() {
       .map(({ account, opps: accOpps }) => {
         const accFolders = projects.filter((p) => p.accountId === account.id);
         const accFolderIds = new Set(accFolders.map((f) => f.id));
-        const tree = pruneEmptyNodes(buildFolderTree(accFolders, accOpps));
+        const tree = pruneEmptyNodes(
+          buildFolderTree(accFolders, accOpps, (o) => toJpy(o.amount, o.currency))
+        );
         const rootOpps = accOpps.filter((o) => !o.projectId || !accFolderIds.has(o.projectId));
-        const totalAmount = accOpps.reduce((s, o) => s + o.amount, 0);
+        const totalAmount = accOpps.reduce((s, o) => s + toJpy(o.amount, o.currency), 0);
         const weightedAmount = accOpps.reduce(
-          (s, o) => s + (o.stage === 'CLOSED_LOST' ? 0 : (o.amount * o.probability) / 100),
+          (s, o) =>
+            s + (o.stage === 'CLOSED_LOST' ? 0 : (toJpy(o.amount, o.currency) * o.probability) / 100),
           0
         );
         return {
@@ -352,6 +366,7 @@ export default function OpportunitiesPage() {
     const dt = getDealTypeMeta(opp.dealType);
     const sales = getSalesTypeMeta(opp.salesType);
     const isDraggingThis = draggingFolderOpp?.id === opp.id;
+    const jpyHint = formatJpyEquivalent(opp.amount, opp.currency);
     return (
       <div
         key={opp.id}
@@ -408,9 +423,12 @@ export default function OpportunitiesPage() {
           >
             {st.label} ({opp.probability}%)
           </span>
-          <span className="font-bold text-slate-900 tabular-nums">
-            {formatCurrency(opp.amount)}
-          </span>
+          <div className="text-right">
+            <div className="font-bold text-slate-900 tabular-nums">
+              {formatCurrency(opp.amount, opp.currency)}
+            </div>
+            {jpyHint && <div className="text-[10px] text-slate-400 tabular-nums">{jpyHint}</div>}
+          </div>
         </div>
       </div>
     );
@@ -688,7 +706,7 @@ export default function OpportunitiesPage() {
         <div className="flex gap-4 overflow-x-auto pb-4">
           {OPPORTUNITY_STAGES.map((stage) => {
             const items = opps.filter((o) => o.stage === stage.key);
-            const total = items.reduce((sum, o) => sum + o.amount, 0);
+            const total = items.reduce((sum, o) => sum + toJpy(o.amount, o.currency), 0);
             return (
               <div
                 key={stage.key}
@@ -707,8 +725,8 @@ export default function OpportunitiesPage() {
                       {items.length}
                     </span>
                   </div>
-                  <span className="text-xs font-semibold text-slate-700">
-                    {formatCurrency(total)}
+                  <span className="text-xs font-semibold text-slate-700" title="円換算合計">
+                    {formatCurrency(total, 'JPY')}
                   </span>
                 </div>
 
@@ -719,6 +737,7 @@ export default function OpportunitiesPage() {
                     const st = getSalesTypeMeta(opp.salesType);
                     const folderPath =
                       getFolderPathLabel(opp.projectId, projects) || opp.project?.name;
+                    const jpyHint = formatJpyEquivalent(opp.amount, opp.currency);
                     return (
                       <div
                         key={opp.id}
@@ -774,10 +793,15 @@ export default function OpportunitiesPage() {
                             )}
                           </div>
                         )}
-                        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                          <span className="text-sm font-bold text-slate-900">
-                            {formatCurrency(opp.amount)}
-                          </span>
+                        <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">
+                              {formatCurrency(opp.amount, opp.currency)}
+                            </div>
+                            {jpyHint && (
+                              <div className="text-[10px] text-slate-400">{jpyHint}</div>
+                            )}
+                          </div>
                           <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
                             <Calendar className="h-3 w-3" />
                             {formatDate(opp.closeDate)}
@@ -993,7 +1017,12 @@ export default function OpportunitiesPage() {
                         {opp.monthlyVisitTarget ? `月 ${opp.monthlyVisitTarget} 回` : '—'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-right font-semibold text-slate-900">
-                        {formatCurrency(opp.amount)}
+                        <div>{formatCurrency(opp.amount, opp.currency)}</div>
+                        {opp.currency && opp.currency !== 'JPY' && (
+                          <div className="text-[11px] font-normal text-slate-400">
+                            {formatJpyEquivalent(opp.amount, opp.currency)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-500">
                         {formatDate(opp.closeDate)}
@@ -1033,13 +1062,22 @@ export default function OpportunitiesPage() {
               <select
                 required
                 value={form.accountId}
-                onChange={(e) => setForm({ ...form, accountId: e.target.value, projectId: '' })}
+                onChange={(e) => {
+                  const selected = accounts.find((a) => a.id === e.target.value);
+                  setForm({
+                    ...form,
+                    accountId: e.target.value,
+                    projectId: '',
+                    currency: selected?.currency || 'JPY',
+                  });
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
               >
                 <option value="">取引先を選択...</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
+                    {a.currency && a.currency !== 'JPY' ? ` (${a.currency})` : ''}
                   </option>
                 ))}
               </select>
@@ -1132,13 +1170,27 @@ export default function OpportunitiesPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額（円）</label>
-              <input
-                type="number"
-                value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
-              />
+              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額 / 通貨</label>
+              <div className="flex gap-1.5">
+                <select
+                  aria-label="通貨"
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-24 shrink-0 rounded-lg border border-slate-300 px-2 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  value={form.amount}
+                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">

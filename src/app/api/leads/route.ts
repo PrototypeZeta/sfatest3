@@ -40,6 +40,7 @@ export async function POST(request: NextRequest) {
       status: body.status || 'NEW',
       rating: body.rating || 'WARM',
       estimatedAmount: body.estimatedAmount ? Number(body.estimatedAmount) : null,
+      currency: body.currency || 'JPY',
       industry: body.industry || null,
       notes: body.notes || null,
       ownerId: body.ownerId || null,

@@ -9,6 +9,7 @@ import {
   getStageMeta,
 } from '@/lib/constants';
 import { extractGeminiText, getFastThinkingConfig, getGeminiModel } from '@/lib/gemini';
+import { convertToJpy, getCurrencyRateMap } from '@/lib/currency';
 
 interface InsightCard {
   title: string;
@@ -49,7 +50,7 @@ interface SalesInsightsPayload {
 }
 
 async function gatherSalesSnapshot() {
-  const [accounts, opportunities, activities, quotes] = await Promise.all([
+  const [accounts, opportunities, activities, quotes, rateMap] = await Promise.all([
     prisma.account.findMany({
       include: {
         parentAccount: true,
@@ -74,7 +75,11 @@ async function gatherSalesSnapshot() {
     prisma.quote.findMany({
       include: { account: true, opportunity: true, items: true },
     }),
+    getCurrencyRateMap(),
   ]);
+
+  const jpyOf = (o: { amount: number; currency?: string | null }) =>
+    convertToJpy(o.amount, o.currency, rateMap);
 
   const now = new Date();
   const isThisMonth = (d: Date) =>
@@ -85,11 +90,14 @@ async function gatherSalesSnapshot() {
   );
   const wonOpps = opportunities.filter((o) => o.stage === 'CLOSED_WON');
 
-  const openPipeline = openOpps.reduce((s, o) => s + o.amount, 0);
-  const weightedForecast = openOpps.reduce((s, o) => s + (o.amount * o.probability) / 100, 0);
+  const openPipeline = openOpps.reduce((s, o) => s + jpyOf(o), 0);
+  const weightedForecast = openOpps.reduce(
+    (s, o) => s + Math.round((jpyOf(o) * o.probability) / 100),
+    0
+  );
   const massProdPipeline = openOpps
     .filter((o) => o.dealType === 'MASS_PRODUCTION')
-    .reduce((s, o) => s + o.amount, 0);
+    .reduce((s, o) => s + jpyOf(o), 0);
 
   // Under-visited opportunities/accounts vs monthlyVisitTarget
   const underVisitedOpps = openOpps
@@ -109,7 +117,7 @@ async function gatherSalesSnapshot() {
       };
     })
     .filter((x) => x.gap > 0)
-    .sort((a, b) => b.opp.amount - a.opp.amount);
+    .sort((a, b) => jpyOf(b.opp) - jpyOf(a.opp));
 
   // Quotes with targetPrice gap
   const priceGapQuotes = quotes

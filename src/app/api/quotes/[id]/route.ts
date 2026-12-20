@@ -66,6 +66,7 @@ export async function PATCH(
         ? { validUntil: body.validUntil ? new Date(body.validUntil) : null }
         : {}),
       ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
+      ...(body.currency !== undefined ? { currency: body.currency || 'JPY' } : {}),
       ...(computedTotal !== undefined ? { totalAmount: computedTotal } : {}),
       ...(itemsUpdate ? { items: itemsUpdate } : {}),
     },

@@ -9,6 +9,7 @@ import {
   Users,
   ArrowUpRight,
   CalendarClock,
+  Coins,
 } from 'lucide-react';
 import {
   formatCurrency,
@@ -21,6 +22,13 @@ import {
 import { useI18n } from '@/lib/i18n';
 
 interface DashboardData {
+  baseCurrency?: string;
+  currencyRates?: Array<{
+    code: string;
+    symbol: string;
+    rateToJpy: number;
+    isBase: boolean;
+  }>;
   kpi: {
     openPipelineAmount: number;
     weightedPipelineAmount: number;
@@ -80,6 +88,8 @@ interface DashboardData {
     stage: string;
     probability: number;
     amount: number;
+    currency?: string | null;
+    amountJpy?: number;
     closeDate?: string | null;
     account: { id: string; name: string };
     owner?: { name: string } | null;
@@ -125,6 +135,7 @@ export default function DashboardPage() {
     salesTypeSummary.reduce((sum, s) => sum + s.openAmount, 0),
     1
   );
+  const fxRates = (data.currencyRates || []).filter((r) => !r.isBase);
 
   return (
     <div className="space-y-6">
@@ -134,7 +145,20 @@ export default function DashboardPage() {
           <h1 className="text-xl font-bold tracking-tight text-slate-900">{t('dashboard.title')}</h1>
           <p className="text-sm text-slate-500">{t('dashboard.subtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {fxRates.length > 0 && (
+            <Link
+              href="/settings/currencies"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-xs hover:border-[#0b5cab]/40 hover:text-[#0b5cab]"
+              title="社内換算レートを確認・変更"
+            >
+              <Coins className="h-3.5 w-3.5 text-[#0b5cab]" />
+              <span>円換算集計:</span>
+              <span className="font-mono font-semibold text-slate-800">
+                {fxRates.map((r) => `${r.code}=¥${r.rateToJpy}`).join(' / ')}
+              </span>
+            </Link>
+          )}
           <Link
             href="/opportunities"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b5cab] px-3.5 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#084887]"
@@ -428,8 +452,13 @@ export default function DashboardPage() {
                           {st.label}
                         </span>
                       </td>
-                      <td className="py-2.5 text-right font-semibold text-slate-900">
-                        {formatCurrency(opp.amount)}
+                      <td className="py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                        <div>{formatCurrency(opp.amount, opp.currency)}</div>
+                        {opp.currency && opp.currency !== 'JPY' && opp.amountJpy !== undefined && (
+                          <div className="text-[11px] font-normal text-slate-400">
+                            約 {formatCurrency(opp.amountJpy, 'JPY')}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 text-right text-xs text-slate-500">
                         {formatDate(opp.closeDate)}

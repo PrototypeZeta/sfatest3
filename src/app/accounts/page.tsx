@@ -18,6 +18,7 @@ import {
   ACCOUNT_CATEGORIES,
   SALES_CHANNELS,
   ACCOUNT_STATUSES,
+  CURRENCIES,
   getAccountCategoryMeta,
   getSalesChannelMeta,
   getAccountStatusMeta,
@@ -41,6 +42,7 @@ interface Account {
   salesChannel: string;
   accountStatus: string;
   country?: string | null;
+  currency?: string | null;
   industry?: string | null;
   website?: string | null;
   phone?: string | null;
@@ -75,6 +77,7 @@ const EMPTY_FORM = {
   salesChannel: 'DIRECT',
   accountStatus: 'ACTIVE',
   country: '日本',
+  currency: 'JPY',
   industry: '',
   website: '',
   phone: '',
@@ -142,6 +145,7 @@ export default function AccountsPage() {
       salesChannel: acc.salesChannel || 'DIRECT',
       accountStatus: acc.accountStatus || 'ACTIVE',
       country: acc.country ?? '',
+      currency: acc.currency || 'JPY',
       industry: acc.industry ?? '',
       website: acc.website ?? '',
       phone: acc.phone ?? '',
@@ -381,6 +385,11 @@ export default function AccountsPage() {
                         <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${ch.badgeClass}`}>
                           {ch.shortLabel}
                         </span>
+                        {acc.currency && acc.currency !== 'JPY' && (
+                          <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+                            {acc.currency}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 space-y-0.5">
@@ -705,9 +714,23 @@ export default function AccountsPage() {
               <input
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
-                placeholder="例: 日本 / USA"
+                placeholder="例: 日本 / アメリカ / ドイツ"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">標準取引通貨</label>
+              <select
+                value={form.currency}
+                onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">ランク</label>

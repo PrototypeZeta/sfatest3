@@ -4,7 +4,8 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Plus, Package, Pencil, Trash2, Search } from 'lucide-react';
 import { Modal } from '@/components/Modal';
 import { useAuth } from '@/components/AuthContext';
-import { formatCurrency } from '@/lib/constants';
+import { useCurrency } from '@/components/CurrencyContext';
+import { CURRENCIES, formatCurrency } from '@/lib/constants';
 
 interface Product {
   id: string;
@@ -13,6 +14,7 @@ interface Product {
   category: string;
   series?: string | null;
   unitPrice: number;
+  currency?: string | null;
   unit: string;
   specSummary?: string | null;
   active?: boolean;
@@ -24,6 +26,7 @@ const EMPTY_FORM = {
   category: '',
   series: '',
   unitPrice: '',
+  currency: 'JPY',
   unit: '式',
   specSummary: '',
   active: true,
@@ -31,6 +34,7 @@ const EMPTY_FORM = {
 
 export default function ProductsPage() {
   const { canDelete } = useAuth();
+  const { formatJpyEquivalent } = useCurrency();
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -74,6 +78,7 @@ export default function ProductsPage() {
       category: p.category || '',
       series: p.series || '',
       unitPrice: String(p.unitPrice ?? 0),
+      currency: p.currency || 'JPY',
       unit: p.unit || '式',
       specSummary: p.specSummary || '',
       active: p.active ?? true,
@@ -197,8 +202,15 @@ export default function ProductsPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{p.specSummary ?? '—'}</td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">
-                      {formatCurrency(p.unitPrice)}
-                      <span className="ml-1 text-xs font-normal text-slate-400">/{p.unit}</span>
+                      <div>
+                        {formatCurrency(p.unitPrice, p.currency)}
+                        <span className="ml-1 text-xs font-normal text-slate-400">/{p.unit}</span>
+                      </div>
+                      {p.currency && p.currency !== 'JPY' && (
+                        <div className="text-[11px] font-normal text-slate-400">
+                          {formatJpyEquivalent(p.unitPrice, p.currency)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -278,25 +290,37 @@ export default function ProductsPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  標準単価（円）
-                </label>
+            <div className="grid grid-cols-12 gap-1.5">
+              <div className="col-span-4">
+                <label className="mb-1 block text-xs font-medium text-slate-700">通貨</label>
+                <select
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs focus:border-[#0b5cab] focus:outline-none"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-span-5">
+                <label className="mb-1 block text-xs font-medium text-slate-700">標準単価</label>
                 <input
                   type="number"
                   value={form.unitPrice}
                   onChange={(e) => setForm({ ...form, unitPrice: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
                 />
               </div>
-              <div>
+              <div className="col-span-3">
                 <label className="mb-1 block text-xs font-medium text-slate-700">単位</label>
                 <input
                   value={form.unit}
                   onChange={(e) => setForm({ ...form, unit: e.target.value })}
                   placeholder="式"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
                 />
               </div>
             </div>

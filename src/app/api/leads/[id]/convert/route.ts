@@ -25,6 +25,7 @@ export async function POST(
       data: {
         code: accCode,
         name: lead.company,
+        currency: lead.currency || 'JPY',
         industry: lead.industry,
         phone: lead.phone,
         ownerId: lead.ownerId,
@@ -56,6 +57,7 @@ export async function POST(
         stage: 'QUALIFICATION',
         probability: 20,
         amount: lead.estimatedAmount ?? 0,
+        currency: lead.currency || 'JPY',
         closeDate: new Date(Date.now() + 60 * 86400000),
         description: lead.notes,
       },

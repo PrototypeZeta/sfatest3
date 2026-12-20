@@ -4,6 +4,7 @@ import { Inter, Noto_Sans_JP } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/AppShell';
 import { AuthProvider } from '@/components/AuthContext';
+import { CurrencyProvider } from '@/components/CurrencyContext';
 import { I18nProvider } from '@/lib/i18n';
 import { DisplayPrefsProvider } from '@/lib/displayPrefs';
 
@@ -47,7 +48,9 @@ export default function RootLayout({
           <DisplayPrefsProvider>
             <I18nProvider>
               <AuthProvider>
-                <AppShell>{children}</AppShell>
+                <CurrencyProvider>
+                  <AppShell>{children}</AppShell>
+                </CurrencyProvider>
               </AuthProvider>
             </I18nProvider>
           </DisplayPrefsProvider>

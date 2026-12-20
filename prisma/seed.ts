@@ -1421,6 +1421,338 @@ async function ensureExpandedDemoData() {
       });
     }
   }
+
+  // 5. Default Currency Rates (JPY base + USD / EUR, idempotent without overwriting admin edits)
+  const defaultRates = [
+    { code: 'JPY', name: '日本円 (JPY)', symbol: '¥', rateToJpy: 1, isBase: true },
+    { code: 'USD', name: '米ドル (USD)', symbol: '$', rateToJpy: 150, isBase: false },
+    { code: 'EUR', name: 'ユーロ (EUR)', symbol: '€', rateToJpy: 165, isBase: false },
+  ];
+  for (const r of defaultRates) {
+    await prisma.currencyRate.upsert({
+      where: { code: r.code },
+      create: { ...r, updatedBy: 'システム初期設定' },
+      update: {},
+    });
+  }
+
+  // 6. Overseas Multi-Currency Demo Accounts (US / USD & Germany / EUR)
+  const accUs = await prisma.account.upsert({
+    where: { code: 'ACC-3001' },
+    create: {
+      code: 'ACC-3001',
+      erpCode: 'ERP-30001',
+      name: 'Vertex Automotive Systems Inc.',
+      nameEn: 'Vertex Automotive Systems Inc.',
+      nameKana: 'バーテックスオートモーティブシステムズ',
+      shortName: 'Vertex Auto (US)',
+      accountCategory: 'SET_MAKER',
+      salesChannel: 'REP',
+      accountStatus: 'ACTIVE',
+      country: 'アメリカ',
+      currency: 'USD',
+      industry: '自動車・車載パワーエレクトロニクス',
+      website: 'https://vertex-auto.example.com',
+      phone: '+1-248-555-0190',
+      address: '2400 Innovation Dr, Auburn Hills, MI, USA',
+      employeeCount: 2800,
+      annualRevenue: 950000000,
+      rank: 'A',
+      monthlyVisitTarget: 1,
+      repAccountId: accRep.id,
+      description: '北米大手EV Tier-1サプライヤー。車載インバータ向け高耐久モジュールのUSD建て量産商談を推進中。',
+      ownerId: suzuki?.id ?? null,
+    },
+    update: {},
+  });
+
+  const accEu = await prisma.account.upsert({
+    where: { code: 'ACC-3002' },
+    create: {
+      code: 'ACC-3002',
+      erpCode: 'ERP-30002',
+      name: 'RheinGrid Energy GmbH',
+      nameEn: 'RheinGrid Energy GmbH',
+      nameKana: 'ライングリッドエナジー',
+      shortName: 'RheinGrid (DE)',
+      accountCategory: 'SET_MAKER',
+      salesChannel: 'DIRECT',
+      accountStatus: 'ACTIVE',
+      country: 'ドイツ',
+      currency: 'EUR',
+      industry: 'エネルギー・系統蓄電システム',
+      website: 'https://rheingrid.example.de',
+      phone: '+49-89-5550-2100',
+      address: 'Carl-Zeiss-Ring 18, 85737 Ismaning, Munich, Germany',
+      employeeCount: 1150,
+      annualRevenue: 420000000,
+      rank: 'A',
+      monthlyVisitTarget: 1,
+      description: '欧州向けグリッド蓄電システム大手。ドイツ本社との直接取引（EUR建て）で複数年供給を協議中。',
+      ownerId: suzuki?.id ?? null,
+    },
+    update: {},
+  });
+
+  // Overseas Contacts
+  const overseasContacts = [
+    {
+      accountId: accUs.id,
+      lastName: 'Chen',
+      firstName: 'Michael',
+      department: 'Powertrain Engineering',
+      title: 'VP of Engineering',
+      email: 'm.chen@vertex-auto.example.com',
+      phone: '+1-248-555-0192',
+      isKeyPerson: true,
+      notes: '北米次世代EVプラットフォームの技術承認・採用最終決裁者。',
+    },
+    {
+      accountId: accUs.id,
+      lastName: 'Miller',
+      firstName: 'Sarah',
+      department: 'Global Sourcing',
+      title: 'Purchasing Manager',
+      email: 's.miller@vertex-auto.example.com',
+      phone: '+1-248-555-0195',
+      isKeyPerson: false,
+      notes: 'USD建て単価交渉・年間供給契約（LTA）の購買責任者。',
+    },
+    {
+      accountId: accEu.id,
+      lastName: 'Weber',
+      firstName: 'Lukas',
+      department: 'Grid Storage Systems',
+      title: 'Head of Power Systems',
+      email: 'l.weber@rheingrid.example.de',
+      phone: '+49-89-5550-2110',
+      isKeyPerson: true,
+      notes: '欧州系統蓄電プロジェクトの技術責任者。CE規格および10年信頼性データを重視。',
+    },
+    {
+      accountId: accEu.id,
+      lastName: 'Becker',
+      firstName: 'Hannah',
+      department: 'Strategic Procurement',
+      title: 'Procurement Lead',
+      email: 'h.becker@rheingrid.example.de',
+      phone: '+49-89-5550-2118',
+      isKeyPerson: false,
+      notes: 'EUR建て見積・インコタームズ（DDPミュンヘン）条件の調整窓口。',
+    },
+  ];
+  for (const c of overseasContacts) {
+    const exists = await prisma.contact.findFirst({
+      where: { accountId: c.accountId, email: c.email },
+      select: { id: true },
+    });
+    if (!exists) {
+      await prisma.contact.create({ data: c });
+    }
+  }
+
+  // Overseas Opportunities (USD & EUR)
+  const overseasOpps = [
+    {
+      code: 'OPP-2026-013',
+      name: '北米EVインバータ向け高耐久モジュール量産供給 (USD)',
+      accountId: accUs.id,
+      ownerId: suzuki?.id ?? null,
+      businessCategory: 'PRODUCT_SALES',
+      dealType: 'MASS_PRODUCTION',
+      salesType: 'NEW_BUSINESS',
+      stage: 'PROPOSAL',
+      probability: 60,
+      amount: 480000,
+      currency: 'USD',
+      closeDate: daysFromNow(55),
+      rank: 'A',
+      monthlyVisitTarget: 2,
+      massProdStartMonth: '2027-07',
+      annualVolume: 36000,
+      competitor: '米国系パワー半導体メーカーV社',
+      nextStep: 'ミシガン本社向け熱衝撃テストレポート送付・Web技術レビュー',
+      nextActionDate: daysFromNow(5),
+      description: 'パシフィック・テック・レップス経由で発掘した北米EV量産案件（USD建て）。',
+    },
+    {
+      code: 'OPP-2026-014',
+      name: '北米向け評価サンプル・カスタム評価ボード開発 (USD)',
+      accountId: accUs.id,
+      ownerId: suzuki?.id ?? null,
+      businessCategory: 'CUSTOM_DEV',
+      dealType: 'SPOT',
+      salesType: 'NEW_BUSINESS',
+      stage: 'NEGOTIATION',
+      probability: 80,
+      amount: 85000,
+      currency: 'USD',
+      closeDate: daysFromNow(18),
+      rank: 'A',
+      monthlyVisitTarget: 1,
+      competitor: 'なし（技術先行）',
+      nextStep: 'USD建て見積のPO受領・評価機出荷手配',
+      nextActionDate: daysFromNow(3),
+      description: '量産前フェーズの評価ボードおよび検証用ファームウェア一式のUSD建て案件。',
+    },
+    {
+      code: 'OPP-2026-015',
+      name: '欧州系統蓄電所向け高電圧パワーユニット導入 (EUR)',
+      accountId: accEu.id,
+      ownerId: suzuki?.id ?? null,
+      businessCategory: 'PRODUCT_SALES',
+      dealType: 'MASS_PRODUCTION',
+      salesType: 'NEW_BUSINESS',
+      stage: 'NEGOTIATION',
+      probability: 75,
+      amount: 320000,
+      currency: 'EUR',
+      closeDate: daysFromNow(35),
+      rank: 'A',
+      monthlyVisitTarget: 1,
+      massProdStartMonth: '2027-05',
+      annualVolume: 1800,
+      competitor: '欧州系重電メーカーE社',
+      nextStep: 'CE適合宣言書・DDP条件最終確認および契約書レビュー',
+      nextActionDate: daysFromNow(4),
+      description: 'ドイツ・ミュンヘン本社との直接取引（EUR建て）。バイエルン州向け蓄電所第1期プロジェクト。',
+    },
+    {
+      code: 'OPP-2026-016',
+      name: 'RheinGrid 既設蓄電設備 年間リモート保守契約 (EUR)',
+      accountId: accEu.id,
+      ownerId: suzuki?.id ?? null,
+      businessCategory: 'MAINTENANCE',
+      dealType: 'RECURRING',
+      salesType: 'RENEWAL',
+      stage: 'CLOSED_WON',
+      probability: 100,
+      amount: 65000,
+      currency: 'EUR',
+      closeDate: daysFromNow(-12),
+      rank: 'B',
+      description: 'EUR建て年間テクニカルサポートおよび遠隔診断SLA契約（受注済）。',
+    },
+  ];
+
+  const overseasOppMap: Record<string, string> = {};
+  for (const data of overseasOpps) {
+    const opp = await prisma.opportunity.upsert({
+      where: { code: data.code },
+      create: data,
+      update: {},
+    });
+    overseasOppMap[data.code] = opp.id;
+  }
+
+  // Overseas Quotes (USD & EUR, idempotent by quoteNumber)
+  const existingUsQuote = await prisma.quote.findUnique({ where: { quoteNumber: 'QT-2026-013' } });
+  if (!existingUsQuote) {
+    await prisma.quote.create({
+      data: {
+        quoteNumber: 'QT-2026-013',
+        title: 'Vertex Auto EV評価ボード・カスタム開発見積 (USD)',
+        status: 'PRESENTED',
+        issueDate: daysFromNow(-5),
+        validUntil: daysFromNow(25),
+        totalAmount: 85000,
+        currency: 'USD',
+        notes: 'FOB Tokyo / Payment Terms: Net 30 USD Wire',
+        accountId: accUs.id,
+        opportunityId: overseasOppMap['OPP-2026-014'] ?? null,
+        items: {
+          create: [
+            {
+              productName: 'EV Inverter Evaluation Board Kit (Rev.3)',
+              quantity: 5,
+              unitPrice: 12000,
+              subtotal: 60000,
+            },
+            {
+              productName: 'Custom CAN-FD Firmware & Thermal Verification Report',
+              quantity: 1,
+              unitPrice: 25000,
+              subtotal: 25000,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  const existingEuQuote = await prisma.quote.findUnique({ where: { quoteNumber: 'QT-2026-015' } });
+  if (!existingEuQuote) {
+    await prisma.quote.create({
+      data: {
+        quoteNumber: 'QT-2026-015',
+        title: 'RheinGrid 高電圧パワーユニット第1期見積 (EUR)',
+        status: 'PRESENTED',
+        issueDate: daysFromNow(-3),
+        validUntil: daysFromNow(30),
+        totalAmount: 320000,
+        currency: 'EUR',
+        notes: 'DDP Munich / CE Certified / Payment Terms: Net 45 EUR SEPA',
+        accountId: accEu.id,
+        opportunityId: overseasOppMap['OPP-2026-015'] ?? null,
+        items: {
+          create: [
+            {
+              productName: 'High-Voltage Grid Storage Power Unit (EU Spec)',
+              quantity: 160,
+              unitPrice: 1850,
+              subtotal: 296000,
+            },
+            {
+              productName: 'On-site Commissioning & CE Documentation Package',
+              quantity: 1,
+              unitPrice: 24000,
+              subtotal: 24000,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  // Overseas Activities
+  const overseasActivities = [
+    {
+      type: 'ONLINE',
+      subject: 'Vertex Auto 熱衝撃試験レビュー・USD評価見積すり合わせ',
+      description:
+        'Michael Chen VPおよびREP中川代表とWeb会議。評価ボード5台($85,000)の仕様で合意し、今月中のPO発行見込み。量産($480,000)に向け来月熱試験データを提出予定。',
+      activityDate: daysFromNow(-2),
+      nextActionDate: daysFromNow(5),
+      attendees: 'Michael Chen (VP), Sarah Miller (Purchasing)',
+      companions: 'パシフィック・テック・レップス 中川氏',
+      accountId: accUs.id,
+      opportunityId: overseasOppMap['OPP-2026-013'] ?? null,
+      ownerId: suzuki?.id ?? null,
+    },
+    {
+      type: 'ONLINE',
+      subject: 'RheinGrid ミュンヘン本社 EUR建て供給条件・CE認証確認',
+      description:
+        'Lukas Weber氏・Hannah Becker氏と協議。DDPミュンヘン納期条件および€320,000の最終見積構成に前向きな回答を獲得。来週法務レビューへ進行予定。',
+      activityDate: daysFromNow(-1),
+      nextActionDate: daysFromNow(4),
+      attendees: 'Lukas Weber (Head of Power Systems), Hannah Becker',
+      accountId: accEu.id,
+      opportunityId: overseasOppMap['OPP-2026-015'] ?? null,
+      ownerId: suzuki?.id ?? null,
+    },
+  ];
+  for (const act of overseasActivities) {
+    const exists = await prisma.activity.findFirst({
+      where: { subject: act.subject, accountId: act.accountId },
+      select: { id: true },
+    });
+    if (!exists) {
+      await prisma.activity.create({
+        data: { ...act, status: 'COMPLETED' },
+      });
+    }
+  }
 }
 
 main()

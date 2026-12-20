@@ -76,6 +76,7 @@ export async function PATCH(
       ...(body.salesChannel !== undefined ? { salesChannel: body.salesChannel } : {}),
       ...(body.accountStatus !== undefined ? { accountStatus: body.accountStatus } : {}),
       ...(body.country !== undefined ? { country: body.country || null } : {}),
+      ...(body.currency !== undefined ? { currency: body.currency || 'JPY' } : {}),
       ...(body.industry !== undefined ? { industry: body.industry || null } : {}),
       ...(body.rank !== undefined ? { rank: body.rank } : {}),
       ...(body.monthlyVisitTarget !== undefined

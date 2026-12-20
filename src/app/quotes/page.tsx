@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Plus, Trash2, Pencil } from 'lucide-react';
 import { Modal } from '@/components/Modal';
 import { useAuth } from '@/components/AuthContext';
-import { QUOTE_STATUSES, formatCurrency, formatDate } from '@/lib/constants';
+import { useCurrency } from '@/components/CurrencyContext';
+import { CURRENCIES, QUOTE_STATUSES, formatCurrency, formatDate } from '@/lib/constants';
 
 interface QuoteItem {
   id: string;
@@ -24,6 +25,7 @@ interface Quote {
   issueDate: string;
   validUntil?: string | null;
   totalAmount: number;
+  currency?: string | null;
   notes?: string | null;
   account: { id: string; name: string };
   opportunity?: { id: string; name: string } | null;
@@ -35,11 +37,13 @@ interface Product {
   code: string;
   name: string;
   unitPrice: number;
+  currency?: string | null;
 }
 
 interface OptionItem {
   id: string;
   name: string;
+  currency?: string | null;
 }
 
 interface EditableItem {
@@ -54,6 +58,7 @@ const EMPTY_FORM = {
   accountId: '',
   opportunityId: '',
   status: 'DRAFT',
+  currency: 'JPY',
   validUntil: '',
   notes: '',
 };
@@ -67,6 +72,7 @@ const EMPTY_ITEM: EditableItem = {
 
 export default function QuotesPage() {
   const { canDelete } = useAuth();
+  const { formatJpyEquivalent } = useCurrency();
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [accounts, setAccounts] = useState<OptionItem[]>([]);
   const [opportunities, setOpportunities] = useState<OptionItem[]>([]);
@@ -110,6 +116,7 @@ export default function QuotesPage() {
       accountId: q.account?.id || '',
       opportunityId: q.opportunity?.id || '',
       status: q.status || 'DRAFT',
+      currency: q.currency || 'JPY',
       validUntil: q.validUntil ? q.validUntil.slice(0, 10) : '',
       notes: q.notes || '',
     });
@@ -277,10 +284,17 @@ export default function QuotesPage() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="text-right">
-                    <div className="text-xs text-slate-400">見積合計</div>
-                    <div className="text-lg font-bold text-slate-900">
-                      {formatCurrency(q.totalAmount)}
+                    <div className="text-xs text-slate-400">
+                      見積合計 ({q.currency || 'JPY'})
                     </div>
+                    <div className="text-lg font-bold text-slate-900">
+                      {formatCurrency(q.totalAmount, q.currency)}
+                    </div>
+                    {q.currency && q.currency !== 'JPY' && (
+                      <div className="text-[11px] text-slate-400">
+                        {formatJpyEquivalent(q.totalAmount, q.currency)}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 pt-0.5">
                     <button
@@ -324,10 +338,10 @@ export default function QuotesPage() {
                           </td>
                           <td className="px-3 py-2 text-right text-slate-600">{item.quantity}</td>
                           <td className="px-3 py-2 text-right text-slate-600">
-                            {formatCurrency(item.unitPrice)}
+                            {formatCurrency(item.unitPrice, q.currency)}
                           </td>
                           <td className="px-3 py-2 text-right font-semibold text-slate-900">
-                            {formatCurrency(item.subtotal)}
+                            {formatCurrency(item.subtotal, q.currency)}
                           </td>
                         </tr>
                       ))}
@@ -365,13 +379,21 @@ export default function QuotesPage() {
               <select
                 required
                 value={form.accountId}
-                onChange={(e) => setForm({ ...form, accountId: e.target.value })}
+                onChange={(e) => {
+                  const selected = accounts.find((a) => a.id === e.target.value);
+                  setForm({
+                    ...form,
+                    accountId: e.target.value,
+                    ...(!editingQuote && selected?.currency ? { currency: selected.currency } : {}),
+                  });
+                }}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
               >
                 <option value="">取引先を選択...</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
+                    {a.currency && a.currency !== 'JPY' ? ` (${a.currency})` : ''}
                   </option>
                 ))}
               </select>
@@ -405,14 +427,30 @@ export default function QuotesPage() {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">有効期限</label>
-              <input
-                type="date"
-                value={form.validUntil}
-                onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">見積通貨</label>
+                <select
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">有効期限</label>
+                <input
+                  type="date"
+                  value={form.validUntil}
+                  onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-[#0b5cab] focus:outline-none"
+                />
+              </div>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-medium text-slate-700">備考・条件</label>
@@ -500,8 +538,15 @@ export default function QuotesPage() {
                 </button>
               </div>
             ))}
-            <div className="flex justify-end pt-2 text-sm font-bold text-slate-900">
-              合計金額: {formatCurrency(totalPreview)}
+            <div className="flex flex-col items-end pt-2">
+              <div className="text-sm font-bold text-slate-900">
+                合計金額: {formatCurrency(totalPreview, form.currency)}
+              </div>
+              {form.currency !== 'JPY' && (
+                <div className="text-xs text-slate-400">
+                  {formatJpyEquivalent(totalPreview, form.currency)}
+                </div>
+              )}
             </div>
           </div>
 

@@ -24,10 +24,12 @@ import {
 import { Modal } from '@/components/Modal';
 import { AttachmentPanel, AttachmentItem } from '@/components/AttachmentPanel';
 import { useAuth } from '@/components/AuthContext';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
   ACCOUNT_CATEGORIES,
   ACCOUNT_STATUSES,
   BUSINESS_CATEGORIES,
+  CURRENCIES,
   DEAL_TYPES,
   OPPORTUNITY_STAGES,
   PROJECT_STATUSES,
@@ -60,6 +62,7 @@ interface AccountOppItem {
   stage: string;
   probability: number;
   amount: number;
+  currency?: string | null;
   closeDate?: string | null;
   owner?: { name: string } | null;
 }
@@ -107,6 +110,7 @@ interface AccountDetail {
   salesChannel: string;
   accountStatus: string;
   country?: string | null;
+  currency?: string | null;
   industry?: string | null;
   website?: string | null;
   phone?: string | null;
@@ -145,6 +149,7 @@ interface AccountDetail {
     title: string;
     status: string;
     totalAmount: number;
+    currency?: string | null;
     issueDate: string;
   }>;
   attachments: AttachmentItem[];
@@ -154,6 +159,7 @@ export default function AccountDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { canDelete } = useAuth();
+  const { toJpy, formatJpyEquivalent } = useCurrency();
   const [account, setAccount] = useState<AccountDetail | null>(null);
   const [allAccounts, setAllAccounts] = useState<AccountOptionRef[]>([]);
   const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string }>>([]);
@@ -204,6 +210,7 @@ export default function AccountDetailPage() {
     salesType: 'EXISTING_EXPANSION',
     stage: 'QUALIFICATION',
     amount: '',
+    currency: 'JPY',
     closeDate: '',
   });
 
@@ -216,6 +223,7 @@ export default function AccountDetailPage() {
     salesChannel: 'DIRECT',
     accountStatus: 'ACTIVE',
     country: '',
+    currency: 'JPY',
     industry: '',
     rank: 'B',
     monthlyVisitTarget: '',
@@ -251,6 +259,7 @@ export default function AccountDetailPage() {
         salesChannel: data.salesChannel || 'DIRECT',
         accountStatus: data.accountStatus || 'ACTIVE',
         country: data.country ?? '',
+        currency: data.currency || 'JPY',
         industry: data.industry ?? '',
         rank: data.rank,
         monthlyVisitTarget:
@@ -383,6 +392,7 @@ export default function AccountDetailPage() {
       salesType: 'EXISTING_EXPANSION',
       stage: 'QUALIFICATION',
       amount: '',
+      currency: account?.currency || 'JPY',
       closeDate: '',
     });
     setOppModalOpen(true);
@@ -592,7 +602,9 @@ export default function AccountDetailPage() {
   }).length;
 
   const folders = account.projects || [];
-  const folderTree = buildFolderTree(folders, account.opportunities);
+  const folderTree = buildFolderTree(folders, account.opportunities, (o) =>
+    toJpy(o.amount, o.currency)
+  );
   const flatFolderOptions = flattenFolderOptions(folders);
   const editableParentOptions = flattenFolderOptions(folders, editingFolder?.id);
   const folderIdSet = new Set(folders.map((f) => f.id));
@@ -604,6 +616,7 @@ export default function AccountDetailPage() {
     const dt = getDealTypeMeta(opp.dealType);
     const sales = getSalesTypeMeta(opp.salesType);
     const isDraggingThis = dragItem?.type === 'opp' && dragItem.id === opp.id;
+    const jpyHint = formatJpyEquivalent(opp.amount, opp.currency);
     return (
       <div
         key={opp.id}
@@ -675,9 +688,12 @@ export default function AccountDetailPage() {
           >
             {st.label}
           </span>
-          <span className="font-semibold text-slate-900 tabular-nums min-w-[92px] text-right">
-            {formatCurrency(opp.amount)}
-          </span>
+          <div className="min-w-[96px] text-right">
+            <div className="font-semibold text-slate-900 tabular-nums">
+              {formatCurrency(opp.amount, opp.currency)}
+            </div>
+            {jpyHint && <div className="text-[10px] text-slate-400 tabular-nums">{jpyHint}</div>}
+          </div>
         </div>
       </div>
     );
@@ -960,9 +976,12 @@ export default function AccountDetailPage() {
               </div>
             </div>
             <div>
-              <div className="text-slate-400">業種 / 所在国</div>
-              <div className="mt-0.5 font-medium text-slate-800">
-                {[account.industry, account.country].filter(Boolean).join(' ・ ') || '—'}
+              <div className="text-slate-400">業種 / 所在国・通貨</div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-medium text-slate-800">
+                <span>{[account.industry, account.country].filter(Boolean).join(' ・ ') || '—'}</span>
+                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+                  {account.currency || 'JPY'}
+                </span>
               </div>
             </div>
             <div>
@@ -1365,9 +1384,16 @@ export default function AccountDetailPage() {
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                         {getQuoteStatusLabel(q.status)}
                       </span>
-                      <span className="font-semibold text-slate-900">
-                        {formatCurrency(q.totalAmount)}
-                      </span>
+                      <div className="text-right">
+                        <div className="font-semibold text-slate-900">
+                          {formatCurrency(q.totalAmount, q.currency)}
+                        </div>
+                        {q.currency && q.currency !== 'JPY' && (
+                          <div className="text-[11px] text-slate-400">
+                            {formatJpyEquivalent(q.totalAmount, q.currency)}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))
@@ -1571,6 +1597,20 @@ export default function AccountDetailPage() {
                 onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">標準取引通貨</label>
+              <select
+                value={editForm.currency}
+                onChange={(e) => setEditForm({ ...editForm, currency: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">ランク</label>
@@ -1967,13 +2007,27 @@ export default function AccountDetailPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額（円）</label>
-              <input
-                type="number"
-                value={newOppForm.amount}
-                onChange={(e) => setNewOppForm({ ...newOppForm, amount: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-              />
+              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額 / 通貨</label>
+              <div className="flex gap-1">
+                <select
+                  aria-label="通貨"
+                  value={newOppForm.currency}
+                  onChange={(e) => setNewOppForm({ ...newOppForm, currency: e.target.value })}
+                  className="w-20 shrink-0 rounded-lg border border-slate-300 px-1.5 py-2 text-xs"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  value={newOppForm.amount}
+                  onChange={(e) => setNewOppForm({ ...newOppForm, amount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">完了予定日</label>

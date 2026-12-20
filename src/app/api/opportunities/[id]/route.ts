@@ -68,6 +68,7 @@ export async function PATCH(
       ...(body.stage !== undefined ? { stage: body.stage } : {}),
       ...(probability !== undefined ? { probability } : {}),
       ...(body.amount !== undefined ? { amount: Number(body.amount) } : {}),
+      ...(body.currency !== undefined ? { currency: body.currency || 'JPY' } : {}),
       ...(body.rank !== undefined ? { rank: body.rank } : {}),
       ...(body.monthlyVisitTarget !== undefined
         ? {

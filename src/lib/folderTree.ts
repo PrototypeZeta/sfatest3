@@ -35,7 +35,8 @@ export interface FolderTreeNode<F extends FolderBase, O extends OppLike> {
  */
 export function buildFolderTree<F extends FolderBase, O extends OppLike>(
   folders: F[],
-  opportunities: O[]
+  opportunities: O[],
+  getAmount: (o: O) => number = (o) => o.amount || 0
 ): Array<FolderTreeNode<F, O>> {
   const folderMap = new Map<string, F>();
   for (const f of folders) {
@@ -71,10 +72,10 @@ export function buildFolderTree<F extends FolderBase, O extends OppLike>(
     const childFolders = (childrenMap.get(folder.id) ?? []).filter((cf) => !visited.has(cf.id));
     const children = childFolders.map((cf) => buildNode(cf, depth + 1));
 
-    const directAmount = directOpportunities.reduce((sum, o) => sum + (o.amount || 0), 0);
+    const directAmount = directOpportunities.reduce((sum, o) => sum + getAmount(o), 0);
     const directWeighted = directOpportunities.reduce(
       (sum, o) =>
-        sum + (o.stage === 'CLOSED_LOST' ? 0 : ((o.amount || 0) * (o.probability ?? 0)) / 100),
+        sum + (o.stage === 'CLOSED_LOST' ? 0 : (getAmount(o) * (o.probability ?? 0)) / 100),
       0
     );
 

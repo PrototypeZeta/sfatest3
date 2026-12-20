@@ -18,7 +18,9 @@ import {
 import { Modal } from '@/components/Modal';
 import { AttachmentPanel, AttachmentItem } from '@/components/AttachmentPanel';
 import { useAuth } from '@/components/AuthContext';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
+  CURRENCIES,
   OPPORTUNITY_STAGES,
   BUSINESS_CATEGORIES,
   DEAL_TYPES,
@@ -61,6 +63,7 @@ interface OppDetail {
   stage: string;
   probability: number;
   amount: number;
+  currency?: string | null;
   closeDate?: string | null;
   rank: string;
   monthlyVisitTarget?: number | null;
@@ -97,6 +100,7 @@ interface OppDetail {
     title: string;
     status: string;
     totalAmount: number;
+    currency?: string | null;
     issueDate: string;
   }>;
   attachments: AttachmentItem[];
@@ -106,6 +110,7 @@ export default function OpportunityDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { canDelete } = useAuth();
+  const { formatJpyEquivalent } = useCurrency();
   const [opp, setOpp] = useState<OppDetail | null>(null);
   const [coach, setCoach] = useState<CoachAdvice | null>(null);
   const [coachLoading, setCoachLoading] = useState(false);
@@ -117,6 +122,7 @@ export default function OpportunityDetailPage() {
     dealType: 'SPOT',
     salesType: 'NEW_BUSINESS',
     amount: '',
+    currency: 'JPY',
     probability: '',
     rank: 'B',
     monthlyVisitTarget: '',
@@ -167,6 +173,7 @@ export default function OpportunityDetailPage() {
         dealType: data.dealType || 'SPOT',
         salesType: data.salesType || 'NEW_BUSINESS',
         amount: String(data.amount),
+        currency: data.currency || 'JPY',
         probability: String(data.probability),
         rank: data.rank,
         monthlyVisitTarget:
@@ -365,8 +372,13 @@ export default function OpportunityDetailPage() {
             <div>
               <div className="text-xs text-slate-400">見込金額</div>
               <div className="mt-0.5 text-lg font-bold text-slate-900">
-                {formatCurrency(opp.amount)}
+                {formatCurrency(opp.amount, opp.currency)}
               </div>
+              {opp.currency && opp.currency !== 'JPY' && (
+                <div className="text-[11px] font-medium text-slate-400">
+                  {formatJpyEquivalent(opp.amount, opp.currency)}
+                </div>
+              )}
             </div>
             <div>
               <div className="text-xs text-slate-400">確度</div>
@@ -577,7 +589,7 @@ export default function OpportunityDetailPage() {
                         {getQuoteStatusLabel(q.status)}
                       </span>
                       <span className="font-semibold text-slate-900">
-                        {formatCurrency(q.totalAmount)}
+                        {formatCurrency(q.totalAmount, q.currency)}
                       </span>
                     </div>
                   </div>
@@ -842,13 +854,27 @@ export default function OpportunityDetailPage() {
               </>
             )}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額（円）</label>
-              <input
-                type="number"
-                value={editForm.amount}
-                onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <label className="mb-1 block text-xs font-medium text-slate-700">見込金額 / 通貨</label>
+              <div className="flex gap-1.5">
+                <select
+                  aria-label="通貨"
+                  value={editForm.currency}
+                  onChange={(e) => setEditForm({ ...editForm, currency: e.target.value })}
+                  className="w-24 shrink-0 rounded-lg border border-slate-300 px-2 py-2 text-sm"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  value={editForm.amount}
+                  onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">確度（%）</label>

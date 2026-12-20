@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
       salesChannel: body.salesChannel || 'DIRECT',
       accountStatus: body.accountStatus || 'ACTIVE',
       country: body.country || null,
+      currency: body.currency || 'JPY',
       industry: body.industry || null,
       website: body.website || null,
       phone: body.phone || null,

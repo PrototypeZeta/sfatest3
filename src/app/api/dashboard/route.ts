@@ -1,39 +1,50 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { BUSINESS_CATEGORIES, OPPORTUNITY_STAGES, SALES_TYPES } from '@/lib/constants';
+import { convertToJpy, ensureCurrencyRates } from '@/lib/currency';
 
 export async function GET() {
-  const [opportunities, leads, accountsCount, activities, users] = await Promise.all([
-    prisma.opportunity.findMany({
-      include: { account: true, owner: true },
-      orderBy: { updatedAt: 'desc' },
-    }),
-    prisma.lead.findMany({ orderBy: { createdAt: 'desc' } }),
-    prisma.account.count(),
-    prisma.activity.findMany({
-      include: { account: true, opportunity: true, owner: true },
-      orderBy: { activityDate: 'desc' },
-      take: 8,
-    }),
-    prisma.user.findMany({
-      include: {
-        _count: { select: { activities: true, opportunities: true } },
-      },
-      orderBy: { code: 'asc' },
-    }),
-  ]);
+  const [opportunities, leads, accountsCount, activities, users, currencyRates] = await Promise.all(
+    [
+      prisma.opportunity.findMany({
+        include: { account: true, owner: true },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.lead.findMany({ orderBy: { createdAt: 'desc' } }),
+      prisma.account.count(),
+      prisma.activity.findMany({
+        include: { account: true, opportunity: true, owner: true },
+        orderBy: { activityDate: 'desc' },
+        take: 8,
+      }),
+      prisma.user.findMany({
+        include: {
+          _count: { select: { activities: true, opportunities: true } },
+        },
+        orderBy: { code: 'asc' },
+      }),
+      ensureCurrencyRates(),
+    ]
+  );
+
+  const rateMap: Record<string, number> = { JPY: 1 };
+  for (const r of currencyRates) {
+    rateMap[r.code] = r.rateToJpy;
+  }
+  const jpyOf = (o: { amount: number; currency?: string | null }) =>
+    convertToJpy(o.amount, o.currency, rateMap);
 
   const openOpps = opportunities.filter(
     (o) => o.stage !== 'CLOSED_WON' && o.stage !== 'CLOSED_LOST'
   );
   const wonOpps = opportunities.filter((o) => o.stage === 'CLOSED_WON');
 
-  const openPipelineAmount = openOpps.reduce((sum, o) => sum + o.amount, 0);
+  const openPipelineAmount = openOpps.reduce((sum, o) => sum + jpyOf(o), 0);
   const weightedPipelineAmount = openOpps.reduce(
-    (sum, o) => sum + (o.amount * o.probability) / 100,
+    (sum, o) => sum + Math.round((jpyOf(o) * o.probability) / 100),
     0
   );
-  const wonAmount = wonOpps.reduce((sum, o) => sum + o.amount, 0);
+  const wonAmount = wonOpps.reduce((sum, o) => sum + jpyOf(o), 0);
 
   const stageSummary = OPPORTUNITY_STAGES.map((st) => {
     const items = opportunities.filter((o) => o.stage === st.key);
@@ -42,7 +53,7 @@ export async function GET() {
       label: st.label,
       color: st.color,
       count: items.length,
-      amount: items.reduce((sum, o) => sum + o.amount, 0),
+      amount: items.reduce((sum, o) => sum + jpyOf(o), 0),
     };
   });
 
@@ -55,8 +66,8 @@ export async function GET() {
       shortLabel: cat.shortLabel,
       color: cat.color,
       count: openItems.length,
-      openAmount: openItems.reduce((sum, o) => sum + o.amount, 0),
-      wonAmount: wonItems.reduce((sum, o) => sum + o.amount, 0),
+      openAmount: openItems.reduce((sum, o) => sum + jpyOf(o), 0),
+      wonAmount: wonItems.reduce((sum, o) => sum + jpyOf(o), 0),
     };
   });
 
@@ -68,8 +79,8 @@ export async function GET() {
       label: st.label,
       color: st.color,
       count: openItems.length,
-      openAmount: openItems.reduce((sum, o) => sum + o.amount, 0),
-      wonAmount: wonItems.reduce((sum, o) => sum + o.amount, 0),
+      openAmount: openItems.reduce((sum, o) => sum + jpyOf(o), 0),
+      wonAmount: wonItems.reduce((sum, o) => sum + jpyOf(o), 0),
     };
   });
 
@@ -77,10 +88,10 @@ export async function GET() {
     const repOpps = opportunities.filter((o) => o.ownerId === u.id);
     const repOpenAmount = repOpps
       .filter((o) => o.stage !== 'CLOSED_WON' && o.stage !== 'CLOSED_LOST')
-      .reduce((s, o) => s + o.amount, 0);
+      .reduce((s, o) => s + jpyOf(o), 0);
     const repWonAmount = repOpps
       .filter((o) => o.stage === 'CLOSED_WON')
-      .reduce((s, o) => s + o.amount, 0);
+      .reduce((s, o) => s + jpyOf(o), 0);
     return {
       id: u.id,
       name: u.name,
@@ -92,7 +103,17 @@ export async function GET() {
     };
   });
 
+  const topOpportunities = [...openOpps]
+    .sort((a, b) => jpyOf(b) - jpyOf(a))
+    .slice(0, 5)
+    .map((o) => ({
+      ...o,
+      amountJpy: jpyOf(o),
+    }));
+
   return NextResponse.json({
+    baseCurrency: 'JPY',
+    currencyRates,
     kpi: {
       openPipelineAmount,
       weightedPipelineAmount,
@@ -107,6 +128,6 @@ export async function GET() {
     salesTypeSummary,
     repSummary,
     recentActivities: activities,
-    topOpportunities: openOpps.sort((a, b) => b.amount - a.amount).slice(0, 5),
+    topOpportunities,
   });
 }

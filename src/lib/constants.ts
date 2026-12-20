@@ -197,12 +197,49 @@ export function getQuoteStatusLabel(status: string) {
   return QUOTE_STATUSES.find((s) => s.key === status)?.label ?? status;
 }
 
-export function formatCurrency(amount: number, currency = 'JPY') {
-  if (currency === 'USD') {
+export const CURRENCIES = [
+  { code: 'JPY', name: '日本円 (JPY)', shortLabel: 'JPY (¥)', symbol: '¥', defaultRateToJpy: 1, isBase: true },
+  { code: 'USD', name: '米ドル (USD)', shortLabel: 'USD ($)', symbol: '$', defaultRateToJpy: 150, isBase: false },
+  { code: 'EUR', name: 'ユーロ (EUR)', shortLabel: 'EUR (€)', symbol: '€', defaultRateToJpy: 165, isBase: false },
+] as const;
+
+export type CurrencyCode = (typeof CURRENCIES)[number]['code'];
+
+export const DEFAULT_CURRENCY_RATES: Record<string, number> = {
+  JPY: 1,
+  USD: 150,
+  EUR: 165,
+};
+
+export function getCurrencyMeta(code?: string | null) {
+  return CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[0];
+}
+
+export function convertToJpy(
+  amount: number,
+  currency?: string | null,
+  rateMap: Record<string, number> = DEFAULT_CURRENCY_RATES
+) {
+  const code = currency || 'JPY';
+  if (code === 'JPY') return amount;
+  const rate = rateMap[code] ?? DEFAULT_CURRENCY_RATES[code] ?? 1;
+  return Math.round(amount * rate);
+}
+
+export function formatCurrency(amount: number, currency?: string | null) {
+  const code = currency || 'JPY';
+  if (code === 'USD') {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
-      maximumFractionDigits: 0,
+      maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    }).format(amount);
+  }
+  if (code === 'EUR') {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'EUR',
+      maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     }).format(amount);
   }
   return new Intl.NumberFormat('ja-JP', {

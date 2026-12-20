@@ -42,6 +42,7 @@ model Account {
   salesChannel       String        @default("DIRECT") // DIRECT, DISTRIBUTOR, REP, HYBRID
   accountStatus      String        @default("ACTIVE") // ACTIVE, PROSPECT, DORMANT, INACTIVE
   country            String?
+  currency           String        @default("JPY") // JPY, USD, EUR
   industry           String?
   website            String?
   phone              String?
@@ -125,6 +126,7 @@ model Lead {
   status             String   @default("NEW") // NEW, CONTACTED, QUALIFIED, CONVERTED, UNQUALIFIED
   rating             String   @default("WARM") // HOT, WARM, COLD
   estimatedAmount    Float?
+  currency           String   @default("JPY") // JPY, USD, EUR
   industry           String?
   notes              String?
   ownerId            String?
@@ -262,5 +264,15 @@ model QuoteItem {
 model AiInsightCache {
   key       String   @id
   payload   String
+  updatedAt DateTime @updatedAt
+}
+
+model CurrencyRate {
+  code      String   @id // JPY, USD, EUR
+  name      String
+  symbol    String
+  rateToJpy Float    @default(1) // 1 unit of currency = rateToJpy JPY
+  isBase    Boolean  @default(false)
+  updatedBy String?
   updatedAt DateTime @updatedAt
 }

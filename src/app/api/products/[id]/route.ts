@@ -17,6 +17,7 @@ export async function PATCH(
       ...(body.category !== undefined ? { category: body.category || '一般製品' } : {}),
       ...(body.series !== undefined ? { series: body.series || null } : {}),
       ...(body.unitPrice !== undefined ? { unitPrice: Number(body.unitPrice) || 0 } : {}),
+      ...(body.currency !== undefined ? { currency: body.currency || 'JPY' } : {}),
       ...(body.unit !== undefined ? { unit: body.unit || '式' } : {}),
       ...(body.specSummary !== undefined ? { specSummary: body.specSummary || null } : {}),
       ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
