@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
       name: true,
       email: true,
       department: true,
+      responsibilitySummary: true,
       role: true,
       active: true,
       createdAt: true,
@@ -38,6 +39,10 @@ export async function POST(request: NextRequest) {
       email: (body.email || '').trim().toLowerCase(),
       passwordHash: hashPassword(body.password || 'password123'),
       department: body.department || '営業部',
+      responsibilitySummary:
+        typeof body.responsibilitySummary === 'string' && body.responsibilitySummary.trim()
+          ? body.responsibilitySummary.trim()
+          : null,
       role: body.role || 'SALES',
       active: true,
     },
@@ -47,6 +52,7 @@ export async function POST(request: NextRequest) {
       name: true,
       email: true,
       department: true,
+      responsibilitySummary: true,
       role: true,
       active: true,
     },

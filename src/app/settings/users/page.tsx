@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Shield, ShieldAlert } from 'lucide-react';
+import { Plus, Shield, ShieldAlert, Pencil } from 'lucide-react';
 import { Modal } from '@/components/Modal';
 import { useAuth } from '@/components/AuthContext';
 
@@ -11,6 +11,7 @@ interface UserRow {
   name: string;
   email: string;
   department: string;
+  responsibilitySummary?: string | null;
   role: 'ADMIN' | 'MANAGER' | 'SALES';
   active: boolean;
 }
@@ -23,8 +24,19 @@ export default function UsersSettingsPage() {
     name: '',
     email: '',
     department: '',
+    responsibilitySummary: '',
     role: 'SALES',
     password: 'password123',
+  });
+
+  // Edit existing user modal state
+  const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    department: '',
+    responsibilitySummary: '',
+    role: 'SALES' as UserRow['role'],
+    password: '',
   });
 
   const loadUsers = useCallback(async () => {
@@ -45,18 +57,58 @@ export default function UsersSettingsPage() {
     });
     if (res.ok) {
       setModalOpen(false);
-      setForm({ name: '', email: '', department: '', role: 'SALES', password: 'password123' });
+      setForm({
+        name: '',
+        email: '',
+        department: '',
+        responsibilitySummary: '',
+        role: 'SALES',
+        password: 'password123',
+      });
       loadUsers();
     }
   };
 
-  const handleUpdate = async (id: string, patch: Partial<UserRow>) => {
+  const handleUpdate = async (
+    id: string,
+    patch: Partial<UserRow> & { password?: string }
+  ) => {
     const res = await fetch(`/api/users/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
     if (res.ok) loadUsers();
+    return res.ok;
+  };
+
+  const openEditModal = (u: UserRow) => {
+    setEditingUser(u);
+    setEditForm({
+      name: u.name,
+      department: u.department,
+      responsibilitySummary: u.responsibilitySummary ?? '',
+      role: u.role,
+      password: '',
+    });
+  };
+
+  const handleEditSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    const payload: Partial<UserRow> & { password?: string } = {
+      name: editForm.name,
+      department: editForm.department,
+      responsibilitySummary: editForm.responsibilitySummary,
+      role: editForm.role,
+    };
+    if (editForm.password.trim()) {
+      payload.password = editForm.password.trim();
+    }
+    const ok = await handleUpdate(editingUser.id, payload);
+    if (ok) {
+      setEditingUser(null);
+    }
   };
 
   if (!canManageUsers) {
@@ -74,7 +126,7 @@ export default function UsersSettingsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">ユーザー・ロール権限管理</h1>
           <p className="text-sm text-slate-500">
-            ADMIN（全権限）／ MANAGER（削除可）／ SALES（閲覧・登録・編集）のロールを管理
+            ADMIN（全権限）／ MANAGER（削除可）／ SALES（閲覧・登録・編集）のロールおよび担当概要を管理
           </p>
         </div>
         <button
@@ -92,23 +144,36 @@ export default function UsersSettingsPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-                <th className="px-4 py-3 font-medium">社員コード</th>
-                <th className="px-4 py-3 font-medium">氏名 / メール</th>
-                <th className="px-4 py-3 font-medium">部署</th>
-                <th className="px-4 py-3 font-medium">ロール</th>
-                <th className="px-4 py-3 font-medium">状態</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">社員コード</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">氏名 / メール</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">部署</th>
+                <th className="px-4 py-3 font-medium">担当概要</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">ロール</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">状態</th>
+                <th className="px-4 py-3 font-medium text-right whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {users.map((u) => (
                 <tr key={u.id} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{u.code}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                    {u.code}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <div className="font-medium text-slate-900">{u.name}</div>
                     <div className="text-xs text-slate-400">{u.email}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{u.department}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
+                    {u.department}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600 max-w-md">
+                    {u.responsibilitySummary ? (
+                      <p className="whitespace-pre-wrap leading-relaxed">{u.responsibilitySummary}</p>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
                       <Shield className="h-3.5 w-3.5 text-[#0b5cab]" />
                       <select
@@ -124,7 +189,7 @@ export default function UsersSettingsPage() {
                       </select>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleUpdate(u.id, { active: !u.active })}
@@ -137,6 +202,16 @@ export default function UsersSettingsPage() {
                       {u.active ? '有効' : '無効'}
                     </button>
                   </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(u)}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      編集
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -144,6 +219,7 @@ export default function UsersSettingsPage() {
         </div>
       </div>
 
+      {/* Create User Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="新規ユーザー追加">
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -162,6 +238,18 @@ export default function UsersSettingsPage() {
                 required
                 value={form.department}
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                担当概要（任意）
+              </label>
+              <textarea
+                rows={2}
+                value={form.responsibilitySummary}
+                onChange={(e) => setForm({ ...form, responsibilitySummary: e.target.value })}
+                placeholder="例：関東エリア大手製造業・EV量産案件・新規開拓担当"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -211,6 +299,91 @@ export default function UsersSettingsPage() {
               className="rounded-lg bg-[#0b5cab] px-4 py-2 text-sm font-medium text-white hover:bg-[#084887]"
             >
               追加する
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit User Modal */}
+      <Modal
+        open={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        title={editingUser ? `ユーザー編集（${editingUser.code}）` : 'ユーザー編集'}
+      >
+        <form onSubmit={handleEditSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">氏名 *</label>
+              <input
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">部署 *</label>
+              <input
+                required
+                value={editForm.department}
+                onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                担当概要（任意）
+              </label>
+              <textarea
+                rows={3}
+                value={editForm.responsibilitySummary}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, responsibilitySummary: e.target.value })
+                }
+                placeholder="例：関東エリア大手製造業・EV量産案件・新規開拓担当"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">ロール</label>
+              <select
+                value={editForm.role}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, role: e.target.value as UserRow['role'] })
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="ADMIN">ADMIN（管理者）</option>
+                <option value="MANAGER">MANAGER（マネージャー）</option>
+                <option value="SALES">SALES（営業担当）</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                パスワード変更（空欄で維持）
+              </label>
+              <input
+                type="password"
+                value={editForm.password}
+                onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                placeholder="変更する場合のみ入力"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditingUser(null)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+            >
+              キャンセル
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-[#0b5cab] px-4 py-2 text-sm font-medium text-white hover:bg-[#084887]"
+            >
+              保存する
             </button>
           </div>
         </form>

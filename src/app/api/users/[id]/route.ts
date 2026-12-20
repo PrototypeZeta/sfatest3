@@ -19,6 +19,14 @@ export async function PATCH(
     data: {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.department !== undefined ? { department: body.department } : {}),
+      ...(body.responsibilitySummary !== undefined
+        ? {
+            responsibilitySummary:
+              typeof body.responsibilitySummary === 'string' && body.responsibilitySummary.trim()
+                ? body.responsibilitySummary.trim()
+                : null,
+          }
+        : {}),
       ...(body.role !== undefined ? { role: body.role } : {}),
       ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
       ...(body.password ? { passwordHash: hashPassword(body.password) } : {}),
@@ -29,6 +37,7 @@ export async function PATCH(
       name: true,
       email: true,
       department: true,
+      responsibilitySummary: true,
       role: true,
       active: true,
     },

@@ -76,6 +76,30 @@ async function main() {
       where: { code: 'OPP-2026-005', businessCategory: 'PRODUCT_SALES', salesType: 'NEW_BUSINESS' },
       data: { businessCategory: 'CUSTOM_DEV', salesType: 'NEW_BUSINESS' },
     });
+    // Backfill sample responsibilitySummary on seeded demo users (only if currently null)
+    await Promise.all([
+      prisma.user.updateMany({
+        where: { code: 'EMP-001', responsibilitySummary: null },
+        data: {
+          responsibilitySummary:
+            'グループ統括・大手製造業（アペックスHD等）DX基盤・物流自動化案件の責任者',
+        },
+      }),
+      prisma.user.updateMany({
+        where: { code: 'EMP-002', responsibilitySummary: null },
+        data: {
+          responsibilitySummary:
+            '自動車・EV量産化案件（アペックス・モビリティ）およびクラウド保守契約の主担当',
+        },
+      }),
+      prisma.user.updateMany({
+        where: { code: 'EMP-003', responsibilitySummary: null },
+        data: {
+          responsibilitySummary:
+            '再エネ・蓄電所向け高耐久ユニット（ホライゾン・エネルギー）および新規開拓担当',
+        },
+      }),
+    ]);
     await ensureExpandedDemoData();
     console.log(`Database already has ${existingUsers} users. Applied non-destructive backfill & demo expansion.`);
     return;
@@ -91,6 +115,8 @@ async function main() {
       email: 'k.tanaka@example-corp.jp',
       passwordHash: defaultPass,
       department: 'エンタープライズ営業第一部',
+      responsibilitySummary:
+        'グループ統括・大手製造業（アペックスHD等）DX基盤・物流自動化案件の責任者',
       role: 'ADMIN',
     },
   });
@@ -102,6 +128,8 @@ async function main() {
       email: 'm.sato@example-corp.jp',
       passwordHash: defaultPass,
       department: 'エンタープライズ営業第一部',
+      responsibilitySummary:
+        '自動車・EV量産化案件（アペックス・モビリティ）およびクラウド保守契約の主担当',
       role: 'MANAGER',
     },
   });
@@ -113,6 +141,8 @@ async function main() {
       email: 'd.suzuki@example-corp.jp',
       passwordHash: defaultPass,
       department: 'グローバル営業部',
+      responsibilitySummary:
+        '再エネ・蓄電所向け高耐久ユニット（ホライゾン・エネルギー）および新規開拓担当',
       role: 'SALES',
     },
   });
