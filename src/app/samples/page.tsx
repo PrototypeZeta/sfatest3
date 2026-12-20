@@ -337,7 +337,7 @@ export default function SamplesPage() {
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <a
-                        href={doc.href}
+                        href={`/api/samples/${doc.id}`}
                         download={doc.downloadName}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b5cab] px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#084887]"
                       >
@@ -346,7 +346,7 @@ export default function SamplesPage() {
                       </a>
                       {(doc.format === 'PDF' || doc.format === 'PNG') && (
                         <a
-                          href={doc.href}
+                          href={`/api/samples/${doc.id}?inline=1`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"

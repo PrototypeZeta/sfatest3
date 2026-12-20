@@ -27,6 +27,8 @@ import {
   SlidersHorizontal,
   RotateCcw,
   Coins,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useI18n } from '@/lib/i18n';
@@ -54,7 +56,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, loading, canDelete, canManageUsers, logout } = useAuth();
   const { locale, setLocale, t } = useI18n();
-  const { fontSize, density, setFontSize, setDensity, resetDisplayPrefs } = useDisplayPrefs();
+  const {
+    fontSize,
+    density,
+    sidebarCollapsed,
+    setFontSize,
+    setDensity,
+    toggleSidebar,
+    resetDisplayPrefs,
+  } = useDisplayPrefs();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -152,18 +162,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-[#f4f6f9] text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-[240px] lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-200 border-r border-slate-800">
-        <div className="flex h-14 items-center gap-2.5 px-5 border-b border-slate-800">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b5cab] text-white">
-            <TrendingUp className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight text-white">Zeta SFA</div>
-            <div className="text-[11px] text-slate-400">Sales & CRM Cloud</div>
-          </div>
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-200 border-r border-slate-800 transition-all duration-200 z-40 ${
+          sidebarCollapsed ? 'lg:w-[64px]' : 'lg:w-[240px]'
+        }`}
+      >
+        <div
+          className={`flex h-14 items-center border-b border-slate-800 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0b5cab] text-white">
+                <TrendingUp className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold tracking-tight text-white truncate">
+                  Zeta SFA
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">Sales & CRM Cloud</div>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'メニューを開く' : 'メニューを畳む'}
+            aria-label={sidebarCollapsed ? 'メニューを開く' : 'メニューを畳む'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav
+          className={`flex-1 py-4 space-y-1 ${
+            sidebarCollapsed ? 'overflow-visible px-2' : 'overflow-y-auto px-3'
+          }`}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
@@ -171,63 +212,92 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`group relative flex items-center rounded-lg text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2'
+                } ${
                   active
                     ? 'bg-[#0b5cab] text-white shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {sidebarCollapsed && (
+                  <span className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-slate-700 transition-opacity group-hover:opacity-100 z-50">
+                    {item.label}
+                  </span>
+                )}
               </Link>
             );
           })}
 
           {/* Test / Demo Utility Section */}
           <div className="pt-3 mt-3 border-t border-slate-800">
-            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              テスト用ツール
-            </div>
+            {!sidebarCollapsed && (
+              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                テスト用ツール
+              </div>
+            )}
             <Link
               href="/samples"
-              className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              title={sidebarCollapsed ? t('nav.samples') : undefined}
+              className={`group relative flex items-center rounded-lg text-sm font-medium transition-colors ${
+                sidebarCollapsed
+                  ? 'justify-center px-0 py-2.5'
+                  : 'justify-between gap-2 px-3 py-2'
+              } ${
                 isActive('/samples')
                   ? 'bg-[#0b5cab] text-white shadow-sm'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
-              <span className="flex items-center gap-3 min-w-0">
+              <span className={`flex items-center min-w-0 ${sidebarCollapsed ? '' : 'gap-3'}`}>
                 <FolderDown className="h-4 w-4 shrink-0 text-amber-400" />
-                <span className="truncate">{t('nav.samples')}</span>
+                {!sidebarCollapsed && <span className="truncate">{t('nav.samples')}</span>}
               </span>
-              <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                TEST
-              </span>
+              {!sidebarCollapsed && (
+                <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                  TEST
+                </span>
+              )}
+              {sidebarCollapsed && (
+                <span className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-slate-700 transition-opacity group-hover:opacity-100 z-50">
+                  {t('nav.samples')} (TEST)
+                </span>
+              )}
             </Link>
           </div>
         </nav>
 
-        <div className="border-t border-slate-800 p-4 space-y-3">
-          <div className="flex items-center gap-3">
+        <div className={`border-t border-slate-800 ${sidebarCollapsed ? 'p-2 space-y-2' : 'p-4 space-y-3'}`}>
+          <div
+            className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3'}`}
+            title={sidebarCollapsed ? `${user.name} (${user.role})` : undefined}
+          >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-xs font-semibold text-white">
               {user.name.slice(0, 2)}
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-white">{user.name}</p>
-              <p className="truncate text-[11px] text-slate-400">
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
-                  {user.role}
-                </span>
-              </p>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-white">{user.name}</p>
+                <p className="truncate text-[11px] text-slate-400">
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                    {user.role}
+                  </span>
+                </p>
+              </div>
+            )}
           </div>
           <button
             type="button"
             onClick={logout}
+            title={sidebarCollapsed ? t('auth.logout') : undefined}
+            aria-label={t('auth.logout')}
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            {t('auth.logout')}
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>{t('auth.logout')}</span>}
           </button>
         </div>
       </aside>
@@ -301,7 +371,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Column */}
-      <div className="flex flex-1 flex-col lg:pl-[240px] min-w-0">
+      <div
+        className={`flex flex-1 flex-col min-w-0 transition-all duration-200 ${
+          sidebarCollapsed ? 'lg:pl-[64px]' : 'lg:pl-[240px]'
+        }`}
+      >
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6">
           <div className="flex items-center gap-3 flex-1 max-w-xl">
             <button

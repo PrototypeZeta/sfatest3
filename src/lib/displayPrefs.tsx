@@ -8,6 +8,7 @@ export type LayoutDensity = 'compact' | 'normal' | 'relaxed';
 export const FONT_COOKIE = 'zeta_sfa_font';
 export const DENSITY_COOKIE = 'zeta_sfa_density';
 export const LOCALE_COOKIE = 'zeta_sfa_locale';
+export const SIDEBAR_COOKIE = 'zeta_sfa_sidebar';
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
@@ -32,26 +33,34 @@ function applyHtmlPrefs(fontSize: FontSize, density: LayoutDensity) {
 interface DisplayPrefsContextValue {
   fontSize: FontSize;
   density: LayoutDensity;
+  sidebarCollapsed: boolean;
   setFontSize: (size: FontSize) => void;
   setDensity: (density: LayoutDensity) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebar: () => void;
   resetDisplayPrefs: () => void;
 }
 
 const DisplayPrefsContext = createContext<DisplayPrefsContextValue>({
   fontSize: 'md',
   density: 'normal',
+  sidebarCollapsed: false,
   setFontSize: () => {},
   setDensity: () => {},
+  setSidebarCollapsed: () => {},
+  toggleSidebar: () => {},
   resetDisplayPrefs: () => {},
 });
 
 export function DisplayPrefsProvider({ children }: { children: React.ReactNode }) {
   const [fontSize, setFontSizeState] = useState<FontSize>('md');
   const [density, setDensityState] = useState<LayoutDensity>('normal');
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(false);
 
   useEffect(() => {
     const savedFont = readCookie(FONT_COOKIE);
     const savedDensity = readCookie(DENSITY_COOKIE);
+    const savedSidebar = readCookie(SIDEBAR_COOKIE);
 
     const nextFont: FontSize =
       savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg' ? savedFont : 'md';
@@ -62,6 +71,7 @@ export function DisplayPrefsProvider({ children }: { children: React.ReactNode }
 
     setFontSizeState(nextFont);
     setDensityState(nextDensity);
+    setSidebarCollapsedState(savedSidebar === 'collapsed');
     applyHtmlPrefs(nextFont, nextDensity);
   }, []);
 
@@ -77,6 +87,15 @@ export function DisplayPrefsProvider({ children }: { children: React.ReactNode }
     applyHtmlPrefs(fontSize, next);
   };
 
+  const setSidebarCollapsed = (collapsed: boolean) => {
+    setSidebarCollapsedState(collapsed);
+    writeCookie(SIDEBAR_COOKIE, collapsed ? 'collapsed' : 'expanded');
+  };
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed(!sidebarCollapsed);
+  };
+
   const resetDisplayPrefs = () => {
     setFontSizeState('md');
     setDensityState('normal');
@@ -87,7 +106,16 @@ export function DisplayPrefsProvider({ children }: { children: React.ReactNode }
 
   return (
     <DisplayPrefsContext.Provider
-      value={{ fontSize, density, setFontSize, setDensity, resetDisplayPrefs }}
+      value={{
+        fontSize,
+        density,
+        sidebarCollapsed,
+        setFontSize,
+        setDensity,
+        setSidebarCollapsed,
+        toggleSidebar,
+        resetDisplayPrefs,
+      }}
     >
       {children}
     </DisplayPrefsContext.Provider>
