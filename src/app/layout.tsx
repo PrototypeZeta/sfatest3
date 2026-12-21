@@ -7,6 +7,7 @@ import { AuthProvider } from '@/components/AuthContext';
 import { CurrencyProvider } from '@/components/CurrencyContext';
 import { I18nProvider } from '@/lib/i18n';
 import { DisplayPrefsProvider } from '@/lib/displayPrefs';
+import { AnalyticsScripts } from '@/components/AnalyticsScripts';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -45,6 +46,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <Suspense fallback={<div className="min-h-screen bg-[#f4f6f9]" />}>
+          <AnalyticsScripts />
           <DisplayPrefsProvider>
             <I18nProvider>
               <AuthProvider>

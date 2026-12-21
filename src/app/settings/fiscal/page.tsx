@@ -11,6 +11,7 @@ import {
   Info,
   BarChart3,
   Coins,
+  Activity,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthContext';
 import {
@@ -29,6 +30,9 @@ interface FiscalConfigData {
   startMonth: number;
   endMonth: number;
   chartAmountUnit: ChartAmountUnit;
+  gaMeasurementId: string | null;
+  effectiveGaMeasurementId: string | null;
+  envGaMeasurementId: string | null;
   updatedBy: string | null;
   updatedAt: string;
 }
@@ -41,6 +45,8 @@ export default function AppStandardsSettingsPage() {
   const [config, setConfig] = useState<FiscalConfigData | null>(null);
   const [selectedStartMonth, setSelectedStartMonth] = useState<number>(1);
   const [selectedUnit, setSelectedUnit] = useState<ChartAmountUnit>('THOUSAND');
+  const [gaInput, setGaInput] = useState<string>('');
+  const [gaTouched, setGaTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -52,6 +58,8 @@ export default function AppStandardsSettingsPage() {
         setConfig(data);
         setSelectedStartMonth(data.startMonth || 1);
         setSelectedUnit(normalizeChartAmountUnit(data.chartAmountUnit));
+        setGaInput(data.effectiveGaMeasurementId ?? '');
+        setGaTouched(false);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -64,31 +72,48 @@ export default function AppStandardsSettingsPage() {
 
   const selectedEndMonth = getEndMonth(selectedStartMonth);
   const unitMeta = getChartAmountUnitMeta(selectedUnit);
+
+  const currentEffectiveGa = config?.effectiveGaMeasurementId ?? '';
+  const normalizedGaInput = gaInput.trim().toUpperCase();
+  const gaChanged = gaTouched && normalizedGaInput !== currentEffectiveGa;
+
   const hasChanges =
     config !== null &&
-    (config.startMonth !== selectedStartMonth || config.chartAmountUnit !== selectedUnit);
+    (config.startMonth !== selectedStartMonth ||
+      config.chartAmountUnit !== selectedUnit ||
+      gaChanged);
 
   const handleSave = async () => {
     setSaving(true);
     setMessage(null);
     try {
+      const payload: Record<string, unknown> = {
+        startMonth: selectedStartMonth,
+        chartAmountUnit: selectedUnit,
+      };
+      if (gaTouched) {
+        payload.gaMeasurementId = normalizedGaInput; // "" = 明示OFF, "G-..." / "GTM-..." = 有効
+      }
+
       const res = await fetch('/api/settings/fiscal', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          startMonth: selectedStartMonth,
-          chartAmountUnit: selectedUnit,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
         setConfig(data);
         setSelectedStartMonth(data.startMonth);
         setSelectedUnit(normalizeChartAmountUnit(data.chartAmountUnit));
+        setGaInput(data.effectiveGaMeasurementId ?? '');
+        setGaTouched(false);
         const savedUnitMeta = getChartAmountUnitMeta(data.chartAmountUnit);
+        const gaStatusText = data.effectiveGaMeasurementId
+          ? `GA計測: ${data.effectiveGaMeasurementId}`
+          : 'GA計測: OFF';
         setMessage({
           type: 'success',
-          text: `各種基準設定を保存しました（${data.endMonth}月決算・今期: ${preview.currentTermLabel} ／ グラフ単位: ${savedUnitMeta.label}）。ダッシュボードへ即時反映されます。`,
+          text: `各種基準設定を保存しました（${data.endMonth}月決算・今期: ${preview.currentTermLabel} ／ グラフ単位: ${savedUnitMeta.label} ／ ${gaStatusText}）。`,
         });
       } else {
         setMessage({ type: 'error', text: data.error || '基準設定の保存に失敗しました' });
@@ -109,6 +134,13 @@ export default function AppStandardsSettingsPage() {
     );
   }
 
+  const effectiveId = config?.effectiveGaMeasurementId ?? null;
+  const trackingType = effectiveId?.startsWith('GTM-')
+    ? 'Google タグ マネージャー (GTM)'
+    : effectiveId?.startsWith('G-')
+    ? 'Google アナリティクス 4 (GA4)'
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -116,7 +148,7 @@ export default function AppStandardsSettingsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">各種基準設定</h1>
           <p className="text-sm text-slate-500">
-            決算期（区切り月）やグラフ金額の表示単位など、アプリ全体の集計・表示基準を設定します。
+            決算期（区切り月）・グラフ金額の表示単位・Google アナリティクス計測IDなど、アプリ全体の基準を設定します。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -369,6 +401,98 @@ export default function AppStandardsSettingsPage() {
           </div>
         </section>
       </div>
+
+      {/* Section 3: Google Analytics / GTM */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-5 w-5 text-[#0b5cab]" />
+            <h2 className="text-base font-semibold text-slate-900">
+              3. アクセス解析（Google アナリティクス / GTM）
+            </h2>
+          </div>
+          {effectiveId ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              計測中: {effectiveId}
+            </span>
+          ) : (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">
+              計測停止中
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-slate-500">
+          GA4 測定ID（<code>G-...</code>）または Google タグ マネージャー ID（<code>GTM-...</code>）を設定すると、全画面のアクセスとページ遷移を自動計測します。空欄にして保存すると計測を停止できます。
+        </p>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[260px] flex-1 max-w-md">
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              測定ID / コンテナID
+            </label>
+            <input
+              type="text"
+              disabled={!canDelete}
+              value={gaInput}
+              onChange={(e) => {
+                setGaInput(e.target.value);
+                setGaTouched(true);
+              }}
+              placeholder="例: G-B823Q2P86T または GTM-XXXXXXXX"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-[#0b5cab] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+            />
+          </div>
+
+          {canDelete && (
+            <div className="flex flex-wrap items-center gap-2">
+              {gaInput.trim() !== '' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGaInput('');
+                    setGaTouched(true);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  計測をOFFにする
+                </button>
+              )}
+              {config?.envGaMeasurementId &&
+                normalizedGaInput !== config.envGaMeasurementId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGaInput(config.envGaMeasurementId || '');
+                      setGaTouched(true);
+                    }}
+                    className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-[#0b5cab] hover:bg-sky-100"
+                  >
+                    既定値（{config.envGaMeasurementId}）をセット
+                  </button>
+                )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          {trackingType && (
+            <span>
+              種別: <strong className="text-slate-700">{trackingType}</strong>
+            </span>
+          )}
+          {config?.envGaMeasurementId && (
+            <span>
+              環境変数の既定値:{' '}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
+                {config.envGaMeasurementId}
+              </code>
+            </span>
+          )}
+          <span>※ 変更の反映にはブラウザのリロードが必要です</span>
+        </div>
+      </section>
 
       {/* Save Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs">

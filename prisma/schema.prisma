@@ -281,6 +281,7 @@ model FiscalConfig {
   id              String   @id @default("default")
   startMonth      Int      @default(1) // 期首月 1..12 (デフォルト1月 = 12月決算・YYYY年12月期)
   chartAmountUnit String   @default("THOUSAND") // THOUSAND(千円), MILLION(百万円), MAN_OKU(万/億), YEN(円)
+  gaMeasurementId String?  // Google Analytics 4 (G-...) または GTM (GTM-...) ID。nullは環境変数参照、空文字は明示OFF
   updatedBy       String?
   updatedAt       DateTime @updatedAt
 }

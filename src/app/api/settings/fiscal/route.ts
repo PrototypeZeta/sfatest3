@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { canDeleteRecords, getSessionUser } from '@/lib/auth';
-import { ensureFiscalConfig } from '@/lib/fiscalServer';
+import { ensureFiscalConfig, normalizeTrackingId } from '@/lib/fiscalServer';
 import {
   ChartAmountUnit,
   getEndMonth,
@@ -60,26 +60,63 @@ export async function PATCH(request: NextRequest) {
     chartAmountUnit = body.chartAmountUnit as ChartAmountUnit;
   }
 
+  let gaMeasurementId: string | null = current.gaMeasurementId;
+  if (body.gaMeasurementId !== undefined) {
+    if (body.gaMeasurementId === null) {
+      // 環境変数フォールバックへ戻す
+      gaMeasurementId = null;
+    } else if (typeof body.gaMeasurementId === 'string') {
+      const trimmed = body.gaMeasurementId.trim();
+      if (trimmed === '') {
+        // 明示的に計測OFF
+        gaMeasurementId = '';
+      } else {
+        const normalized = normalizeTrackingId(trimmed);
+        if (!normalized) {
+          return NextResponse.json(
+            {
+              error:
+                '測定IDは GA4（例: G-B823Q2P86T）または GTM（例: GTM-XXXXXXXX）の形式で入力してください',
+            },
+            { status: 400 }
+          );
+        }
+        gaMeasurementId = normalized;
+      }
+    }
+  }
+
   const updated = await prisma.fiscalConfig.upsert({
     where: { id: 'default' },
     update: {
       startMonth,
       chartAmountUnit,
+      gaMeasurementId,
       updatedBy: session.name,
     },
     create: {
       id: 'default',
       startMonth,
       chartAmountUnit,
+      gaMeasurementId,
       updatedBy: session.name,
     },
   });
+
+  const envId = normalizeTrackingId(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
+  const effectiveId =
+    updated.gaMeasurementId === ''
+      ? null
+      : normalizeTrackingId(updated.gaMeasurementId) ?? envId;
 
   return NextResponse.json({
     id: updated.id,
     startMonth: updated.startMonth,
     endMonth: getEndMonth(updated.startMonth),
     chartAmountUnit: normalizeChartAmountUnit(updated.chartAmountUnit),
+    gaMeasurementId: updated.gaMeasurementId,
+    effectiveGaMeasurementId: effectiveId,
+    envGaMeasurementId: envId,
     updatedBy: updated.updatedBy,
     updatedAt: updated.updatedAt.toISOString(),
   });
