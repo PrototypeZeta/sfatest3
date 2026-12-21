@@ -28,9 +28,13 @@ import {
 } from '@/lib/constants';
 import { useI18n } from '@/lib/i18n';
 import {
+  ChartAmountUnit,
+  formatChartAmount,
   formatYmParam,
+  getChartAmountUnitMeta,
   getPresetRange,
   GroupByMode,
+  normalizeChartAmountUnit,
   RangePreset,
 } from '@/lib/fiscal';
 
@@ -72,6 +76,11 @@ interface DashboardData {
     rateToJpy: number;
     isBase: boolean;
   }>;
+  fiscalConfig?: {
+    startMonth: number;
+    endMonth: number;
+    chartAmountUnit: ChartAmountUnit;
+  };
   range: RangeInfo;
   kpi: {
     openPipelineAmount: number;
@@ -161,18 +170,6 @@ const GROUP_BY_OPTIONS: Array<{ key: GroupByMode; label: string }> = [
 ];
 
 type ComparisonView = 'chart' | 'table' | 'both';
-
-function formatCompactJpy(amount: number): string {
-  if (amount <= 0) return '¥0';
-  if (amount >= 100_000_000) {
-    const oku = amount / 100_000_000;
-    return `¥${Number.isInteger(oku) ? oku : oku.toFixed(1)}億`;
-  }
-  if (amount >= 10_000) {
-    return `¥${Math.round(amount / 10_000).toLocaleString()}万`;
-  }
-  return formatCurrency(amount, 'JPY');
-}
 
 function calcNiceAxisMax(rawMax: number): number {
   if (rawMax <= 0) return 1_000_000;
@@ -347,6 +344,8 @@ export default function DashboardPage() {
   const rawMaxSeries = Math.max(...comparisonSeries.map((m) => m.projectedTotal), 0);
   const axisMax = calcNiceAxisMax(rawMaxSeries);
   const yAxisTicks = [axisMax, axisMax * 0.75, axisMax * 0.5, axisMax * 0.25, 0];
+  const chartUnit = normalizeChartAmountUnit(data.fiscalConfig?.chartAmountUnit);
+  const chartUnitMeta = getChartAmountUnitMeta(chartUnit);
   const projectedTotal = data.kpi.wonAmount + data.kpi.weightedPipelineAmount;
 
   const maxStageAmount = Math.max(...data.stageSummary.map((s) => s.amount), 1);
@@ -453,7 +452,7 @@ export default function DashboardPage() {
             href="/settings/fiscal"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#0b5cab] hover:underline whitespace-nowrap"
           >
-            {range.endMonth}月決算（期首 {range.startMonth}月）を変更
+            {range.endMonth}月決算・単位:{chartUnitMeta.shortLabel}（各種基準設定）
           </Link>
         </div>
 
@@ -572,6 +571,13 @@ export default function DashboardPage() {
                 <h2 className="text-sm font-semibold text-slate-900">
                   {range.groupByLabel}：受注確定・着地見込推移（{range.label}）
                 </h2>
+                <Link
+                  href="/settings/fiscal"
+                  title="各種基準設定でグラフ金額表示単位を変更"
+                  className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:text-[#0b5cab]"
+                >
+                  {chartUnitMeta.unitHeader}
+                </Link>
               </div>
               <p className="text-xs text-slate-400">
                 完了予定日 / 受注日ベースの円換算集計・前期間比較
@@ -640,10 +646,14 @@ export default function DashboardPage() {
             <div className="pt-2">
               <div className="flex items-stretch gap-2">
                 {/* Y-Axis Labels */}
-                <div className="flex w-14 shrink-0 flex-col justify-between pb-7 pt-5 text-right text-[10px] font-mono text-slate-400 select-none sm:w-16">
+                <div
+                  className={`flex shrink-0 flex-col justify-between pb-7 pt-5 text-right text-[10px] font-mono text-slate-400 select-none ${
+                    chartUnit === 'YEN' ? 'w-24' : 'w-16 sm:w-20'
+                  }`}
+                >
                   {yAxisTicks.map((tick, i) => (
                     <span key={i} className="leading-none">
-                      {tick === 0 ? '¥0' : formatCompactJpy(tick)}
+                      {formatChartAmount(tick, chartUnit, { isAxis: true })}
                     </span>
                   ))}
                 </div>
@@ -735,7 +745,7 @@ export default function DashboardPage() {
                                   }}
                                 >
                                   <div className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-semibold text-slate-600 whitespace-nowrap">
-                                    {formatCompactJpy(total)}
+                                    {formatChartAmount(total, chartUnit)}
                                   </div>
                                   <div className="flex h-full w-full flex-col justify-end overflow-hidden rounded-t-sm">
                                     {openBar > 0 && (

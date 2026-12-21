@@ -5,6 +5,98 @@ export type GroupByMode =
   | 'fiscal_year'
   | 'calendar_year';
 
+export type ChartAmountUnit = 'THOUSAND' | 'MILLION' | 'MAN_OKU' | 'YEN';
+
+export const CHART_AMOUNT_UNITS: Array<{
+  key: ChartAmountUnit;
+  label: string;
+  shortLabel: string;
+  unitHeader: string;
+  description: string;
+  badge?: string;
+}> = [
+  {
+    key: 'THOUSAND',
+    label: '千円',
+    shortLabel: '千円',
+    unitHeader: '単位：千円',
+    description: '管理会計・部門別予算管理の標準表記（例：80,980）',
+    badge: '標準',
+  },
+  {
+    key: 'MILLION',
+    label: '百万円',
+    shortLabel: '百万円',
+    unitHeader: '単位：百万円',
+    description: '経営会議・決算資料向けのコンパクト表記（例：81.0）',
+    badge: '経営向け',
+  },
+  {
+    key: 'MAN_OKU',
+    label: '万 / 億（自動）',
+    shortLabel: '万/億',
+    unitHeader: '単位：万・億（円）',
+    description: '金額規模に応じて「万」「億」を自動切替（例：¥8,098万）',
+  },
+  {
+    key: 'YEN',
+    label: '円（そのまま）',
+    shortLabel: '円',
+    unitHeader: '単位：円',
+    description: '端数まで省略せず円単位で表記（例：¥80,980,000）',
+  },
+];
+
+export function normalizeChartAmountUnit(value: string | null | undefined): ChartAmountUnit {
+  if (value === 'THOUSAND' || value === 'MILLION' || value === 'MAN_OKU' || value === 'YEN') {
+    return value;
+  }
+  return 'THOUSAND';
+}
+
+export function getChartAmountUnitMeta(unit: string | null | undefined) {
+  const normalized = normalizeChartAmountUnit(unit);
+  return CHART_AMOUNT_UNITS.find((u) => u.key === normalized) ?? CHART_AMOUNT_UNITS[0];
+}
+
+export function formatChartAmount(
+  amount: number,
+  unit: ChartAmountUnit,
+  options?: { isAxis?: boolean }
+): string {
+  const isAxis = options?.isAxis ?? false;
+  if (unit === 'THOUSAND') {
+    if (amount === 0) return '0';
+    return Math.round(amount / 1_000).toLocaleString('ja-JP');
+  }
+  if (unit === 'MILLION') {
+    if (amount === 0) return '0';
+    const val = amount / 1_000_000;
+    if (isAxis) {
+      return Number.isInteger(val)
+        ? val.toLocaleString('ja-JP')
+        : val.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+    }
+    return val.toLocaleString('ja-JP', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  }
+  if (unit === 'YEN') {
+    return `¥${Math.round(amount).toLocaleString('ja-JP')}`;
+  }
+  // MAN_OKU
+  if (amount <= 0) return '¥0';
+  if (amount >= 100_000_000) {
+    const oku = amount / 100_000_000;
+    return `¥${Number.isInteger(oku) ? oku : oku.toFixed(1)}億`;
+  }
+  if (amount >= 10_000) {
+    return `¥${Math.round(amount / 10_000).toLocaleString('ja-JP')}万`;
+  }
+  return `¥${Math.round(amount).toLocaleString('ja-JP')}`;
+}
+
 export type RangePreset =
   | 'current_term'
   | 'prev_term'
