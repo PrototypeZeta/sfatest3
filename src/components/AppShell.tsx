@@ -32,6 +32,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  CalendarRange,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useI18n } from '@/lib/i18n';
@@ -147,6 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/products', label: t('nav.products'), icon: Package },
     { href: '/import', label: t('nav.import'), icon: Upload },
     { href: '/settings/currencies', label: t('nav.currencies'), icon: Coins },
+    { href: '/settings/fiscal', label: t('nav.fiscal'), icon: CalendarRange },
     ...(canManageUsers
       ? [{ href: '/settings/users', label: t('nav.users'), icon: Shield }]
       : []),
