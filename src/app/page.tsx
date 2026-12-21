@@ -11,11 +11,12 @@ import {
   CalendarClock,
   Coins,
   CalendarRange,
-  ChevronLeft,
-  ChevronRight,
-  RotateCcw,
   BarChart3,
+  Table2,
   AlertCircle,
+  ArrowUp,
+  ArrowDown,
+  Minus,
 } from 'lucide-react';
 import {
   formatCurrency,
@@ -26,29 +27,41 @@ import {
   getStageMeta,
 } from '@/lib/constants';
 import { useI18n } from '@/lib/i18n';
-import { PeriodMode, stepPeriod } from '@/lib/fiscal';
+import {
+  formatYmParam,
+  getPresetRange,
+  GroupByMode,
+  RangePreset,
+} from '@/lib/fiscal';
 
-interface PeriodInfo {
-  mode: PeriodMode;
-  year: number;
-  sub: number;
+interface RangeInfo {
+  isAll: boolean;
+  from: string | null;
+  to: string | null;
   label: string;
-  shortLabel: string;
   rangeText: string;
-  isCurrent: boolean;
+  groupBy: GroupByMode;
+  groupByLabel: string;
   startMonth: number;
   endMonth: number;
+  currentTermLabel: string;
+  currentTermFrom: string;
+  currentTermTo: string;
 }
 
-interface MonthlyTrendItem {
+interface ComparisonSeriesItem {
   key: string;
   label: string;
   fullLabel: string;
+  rangeText: string;
   wonAmount: number;
   weightedOpenAmount: number;
   openAmount: number;
+  projectedTotal: number;
   wonCount: number;
   openCount: number;
+  diffPct: number | null;
+  wonDiffPct: number | null;
 }
 
 interface DashboardData {
@@ -59,7 +72,7 @@ interface DashboardData {
     rateToJpy: number;
     isBase: boolean;
   }>;
-  period: PeriodInfo;
+  range: RangeInfo;
   kpi: {
     openPipelineAmount: number;
     weightedPipelineAmount: number;
@@ -71,7 +84,7 @@ interface DashboardData {
     activeLeadCount: number;
     accountsCount: number;
   };
-  monthlyTrend?: MonthlyTrendItem[];
+  comparisonSeries?: ComparisonSeriesItem[];
   stageSummary: Array<{
     key: string;
     label: string;
@@ -131,14 +144,23 @@ interface DashboardData {
   }>;
 }
 
-const PERIOD_MODES: Array<{ key: PeriodMode; label: string }> = [
-  { key: 'fiscal_year', label: '期別' },
-  { key: 'half', label: '半期' },
-  { key: 'quarter', label: '四半期' },
-  { key: 'calendar_year', label: '年別' },
-  { key: 'month', label: '月別' },
+const RANGE_PRESETS: Array<{ key: Exclude<RangePreset, 'custom' | 'recent_3_years'>; label: string }> = [
+  { key: 'current_term', label: '今期' },
+  { key: 'prev_term', label: '前期' },
+  { key: 'recent_3_terms', label: '直近3期' },
+  { key: 'current_year', label: '今年(暦年)' },
   { key: 'all', label: '全期間' },
 ];
+
+const GROUP_BY_OPTIONS: Array<{ key: GroupByMode; label: string }> = [
+  { key: 'month', label: '月別' },
+  { key: 'quarter', label: '四半期別' },
+  { key: 'half', label: '半期別' },
+  { key: 'fiscal_year', label: '期別' },
+  { key: 'calendar_year', label: '年別' },
+];
+
+type ComparisonView = 'chart' | 'table' | 'both';
 
 function formatCompactJpy(amount: number): string {
   if (amount <= 0) return '¥0';
@@ -157,18 +179,27 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [periodQuery, setPeriodQuery] = useState<{
-    mode: PeriodMode;
-    year: number | null;
-    sub: number | null;
+  const [queryState, setQueryState] = useState<{
+    preset: RangePreset;
+    isAll: boolean;
+    from: string | null;
+    to: string | null;
+    groupBy: GroupByMode;
   }>({
-    mode: 'fiscal_year',
-    year: null,
-    sub: null,
+    preset: 'current_term',
+    isAll: false,
+    from: null,
+    to: null,
+    groupBy: 'month',
   });
 
+  const [comparisonView, setComparisonView] = useState<ComparisonView>('chart');
+
   const loadDashboard = useCallback(
-    async (query: { mode: PeriodMode; year: number | null; sub: number | null }, isInitial: boolean) => {
+    async (
+      q: { isAll: boolean; from: string | null; to: string | null; groupBy: GroupByMode },
+      isInitial: boolean
+    ) => {
       if (isInitial) {
         setLoading(true);
       } else {
@@ -176,9 +207,13 @@ export default function DashboardPage() {
       }
       try {
         const sp = new URLSearchParams();
-        sp.set('mode', query.mode);
-        if (query.year !== null) sp.set('year', String(query.year));
-        if (query.sub !== null) sp.set('sub', String(query.sub));
+        sp.set('groupBy', q.groupBy);
+        if (q.isAll) {
+          sp.set('all', '1');
+        } else {
+          if (q.from) sp.set('from', q.from);
+          if (q.to) sp.set('to', q.to);
+        }
         const res = await fetch(`/api/dashboard?${sp.toString()}`);
         if (res.ok) {
           const json: DashboardData = await res.json();
@@ -193,33 +228,97 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
-    loadDashboard(periodQuery, data === null);
+    loadDashboard(queryState, data === null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodQuery]);
+  }, [queryState]);
 
-  const handleModeChange = (mode: PeriodMode) => {
-    setPeriodQuery({ mode, year: null, sub: null });
+  const startMonth = data?.range.startMonth ?? 1;
+
+  const handlePresetClick = (preset: Exclude<RangePreset, 'custom'>) => {
+    if (preset === 'all') {
+      setQueryState((prev) => ({
+        ...prev,
+        preset: 'all',
+        isAll: true,
+        from: null,
+        to: null,
+      }));
+      return;
+    }
+    const resolved = getPresetRange(preset, startMonth);
+    setQueryState((prev) => ({
+      ...prev,
+      preset,
+      isAll: false,
+      from: resolved.startYm ? formatYmParam(resolved.startYm) : null,
+      to: resolved.endYm ? formatYmParam(resolved.endYm) : null,
+    }));
   };
 
-  const handleStep = (delta: -1 | 1) => {
-    if (!data?.period || data.period.mode === 'all') return;
-    const next = stepPeriod(data.period.mode, data.period.year, data.period.sub, delta);
-    setPeriodQuery({
-      mode: data.period.mode,
-      year: next.year,
-      sub: next.sub > 0 ? next.sub : null,
+  const handleFromChange = (val: string) => {
+    if (!val) return;
+    const currentTo = queryState.to || data?.range.to || val;
+    setQueryState((prev) => ({
+      ...prev,
+      preset: 'custom',
+      isAll: false,
+      from: val,
+      to: currentTo < val ? val : currentTo,
+    }));
+  };
+
+  const handleToChange = (val: string) => {
+    if (!val) return;
+    const currentFrom = queryState.from || data?.range.from || val;
+    setQueryState((prev) => ({
+      ...prev,
+      preset: 'custom',
+      isAll: false,
+      from: currentFrom > val ? val : currentFrom,
+      to: val,
+    }));
+  };
+
+  const handleGroupByChange = (nextGroupBy: GroupByMode) => {
+    setQueryState((prev) => {
+      // 手動カスタムや全期間でなければ、期別・年別比較を選んだ際に1期/1年分しか無ければ自動で3期/3年に広げる
+      const isSingleYearPreset =
+        prev.preset === 'current_term' ||
+        prev.preset === 'prev_term' ||
+        prev.preset === 'current_year';
+
+      if (nextGroupBy === 'fiscal_year' && isSingleYearPreset) {
+        const r = getPresetRange('recent_3_terms', startMonth);
+        return {
+          preset: 'recent_3_terms',
+          isAll: false,
+          from: r.startYm ? formatYmParam(r.startYm) : null,
+          to: r.endYm ? formatYmParam(r.endYm) : null,
+          groupBy: nextGroupBy,
+        };
+      }
+      if (nextGroupBy === 'calendar_year' && isSingleYearPreset) {
+        const r = getPresetRange('recent_3_years', startMonth);
+        return {
+          preset: 'recent_3_years',
+          isAll: false,
+          from: r.startYm ? formatYmParam(r.startYm) : null,
+          to: r.endYm ? formatYmParam(r.endYm) : null,
+          groupBy: nextGroupBy,
+        };
+      }
+      return {
+        ...prev,
+        groupBy: nextGroupBy,
+      };
     });
-  };
-
-  const handleResetCurrent = () => {
-    setPeriodQuery((prev) => ({ mode: prev.mode, year: null, sub: null }));
   };
 
   if (loading || !data) {
     return (
       <div className="space-y-4">
         <div className="h-8 w-48 animate-pulse rounded bg-slate-200" />
-        <div className="h-14 animate-pulse rounded-xl bg-white border border-slate-200" />
+        <div className="h-24 animate-pulse rounded-xl bg-white border border-slate-200" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-28 animate-pulse rounded-xl bg-white border border-slate-200" />
@@ -229,12 +328,12 @@ export default function DashboardPage() {
     );
   }
 
-  const period = data.period;
-  const monthlyTrend = data.monthlyTrend || [];
-  const maxTrendTotal = Math.max(
-    ...monthlyTrend.map((m) => m.wonAmount + m.weightedOpenAmount),
-    1
-  );
+  const range = data.range;
+  const effectiveFrom = queryState.from || range.from || range.currentTermFrom;
+  const effectiveTo = queryState.to || range.to || range.currentTermTo;
+
+  const comparisonSeries = data.comparisonSeries || [];
+  const maxSeriesTotal = Math.max(...comparisonSeries.map((m) => m.projectedTotal), 1);
   const projectedTotal = data.kpi.wonAmount + data.kpi.weightedPipelineAmount;
 
   const maxStageAmount = Math.max(...data.stageSummary.map((s) => s.amount), 1);
@@ -284,110 +383,107 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Period Switcher Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs space-y-2.5">
+      {/* Two-Axis Time Controls: (1) Display Range From-To & (2) Comparison Unit */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+        {/* Row 1: Display Range (From ~ To + Quick Presets) */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Mode Tabs */}
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
-            {PERIOD_MODES.map((m) => {
-              const active = period.mode === m.key;
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => handleModeChange(m.key)}
-                  className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-[#0b5cab] text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Period Stepper */}
-          <div className="flex flex-wrap items-center gap-2">
-            {period.mode !== 'all' ? (
-              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70">
-                <button
-                  type="button"
-                  onClick={() => handleStep(-1)}
-                  title="前の期間へ"
-                  className="flex h-8 w-8 items-center justify-center rounded-l-lg text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <div className="flex items-center gap-1.5 px-3 text-sm font-bold text-slate-900 whitespace-nowrap">
-                  <span>{period.label}</span>
-                  {period.isCurrent && (
-                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-[#0b5cab]">
-                      {period.mode === 'fiscal_year'
-                        ? '今期'
-                        : period.mode === 'calendar_year'
-                        ? '今年'
-                        : period.mode === 'month'
-                        ? '今月'
-                        : '現在'}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleStep(1)}
-                  title="次の期間へ"
-                  className="flex h-8 w-8 items-center justify-center rounded-r-lg text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="text-sm font-bold text-slate-900">{period.label}</div>
-            )}
-
-            {period.mode !== 'all' && !period.isCurrent && (
-              <button
-                type="button"
-                onClick={handleResetCurrent}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-[#0b5cab]/40 hover:text-[#0b5cab]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                現在へ戻す
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Sub-info row: date range, fiscal setting link, unscheduled notice */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5">
-              <CalendarRange className="h-3.5 w-3.5 text-slate-400" />
-              <span>集計対象:</span>
-              <span className="font-mono font-medium text-slate-700">{period.rangeText}</span>
-              {period.mode !== 'all' && (
-                <span className="text-slate-400">（完了予定日・受注日ベース）</span>
-              )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <CalendarRange className="h-3.5 w-3.5 text-[#0b5cab]" />
+              表示範囲
             </span>
-            {period.mode !== 'all' && unscheduledCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                完了予定日未設定の進行中商談: {unscheduledCount}件（
-                {formatCurrency(unscheduledAmount)}）
-              </span>
-            )}
+
+            {/* Presets */}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+              {RANGE_PRESETS.map((p) => {
+                const active =
+                  (p.key === 'all' && range.isAll) ||
+                  (!range.isAll && queryState.preset === p.key);
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => handlePresetClick(p.key)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0b5cab] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom From ~ To Month Pickers */}
+            <div className="flex items-center gap-1.5">
+              <input
+                type="month"
+                aria-label="開始年月"
+                value={range.isAll ? '' : effectiveFrom}
+                onChange={(e) => handleFromChange(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-mono text-slate-800 focus:border-[#0b5cab] focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">〜</span>
+              <input
+                type="month"
+                aria-label="終了年月"
+                value={range.isAll ? '' : effectiveTo}
+                onChange={(e) => handleToChange(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-mono text-slate-800 focus:border-[#0b5cab] focus:outline-none"
+              />
+            </div>
           </div>
 
           <Link
             href="/settings/fiscal"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#0b5cab] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#0b5cab] hover:underline whitespace-nowrap"
           >
-            <span>
-              {period.endMonth}月決算（期首 {period.startMonth}月）を変更
-            </span>
+            {range.endMonth}月決算（期首 {range.startMonth}月）を変更
           </Link>
+        </div>
+
+        {/* Row 2: Comparison Unit + Active Range Info */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <BarChart3 className="h-3.5 w-3.5 text-[#0b5cab]" />
+              比較単位
+            </span>
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+              {GROUP_BY_OPTIONS.map((opt) => {
+                const active = range.groupBy === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleGroupByChange(opt.key)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0b5cab] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span>
+              対象: <strong className="text-slate-800">{range.label}</strong>
+              <span className="ml-1.5 font-mono text-slate-500">({range.rangeText})</span>
+            </span>
+            {!range.isAll && unscheduledCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                期日未設定の進行中: {unscheduledCount}件（{formatCurrency(unscheduledAmount)}）
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -404,7 +500,7 @@ export default function DashboardPage() {
             {formatCurrency(data.kpi.openPipelineAmount)}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {period.shortLabel} 進行中商談 {data.kpi.openOpportunityCount} 件
+            {range.label} 進行中商談 {data.kpi.openOpportunityCount} 件
           </p>
         </div>
 
@@ -419,7 +515,7 @@ export default function DashboardPage() {
             {formatCurrency(data.kpi.weightedPipelineAmount)}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {period.shortLabel} ステージ確度ベースの見込額
+            {range.label} ステージ確度ベースの見込額
           </p>
         </div>
 
@@ -432,7 +528,7 @@ export default function DashboardPage() {
             {formatCurrency(data.kpi.wonAmount)}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            {period.shortLabel} クローズ受注済み（{data.kpi.wonOpportunityCount ?? 0} 件）
+            {range.label} クローズ受注済み（{data.kpi.wonOpportunityCount ?? 0} 件）
           </p>
         </div>
 
@@ -453,100 +549,239 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Monthly Trend Chart */}
-      {monthlyTrend.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Period Comparison Section (Chart + Comparison Table) */}
+      {comparisonSeries.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4 text-[#0b5cab]" />
                 <h2 className="text-sm font-semibold text-slate-900">
-                  {period.label} 月別 受注確定・着地見込推移
+                  {range.groupByLabel}：受注確定・着地見込推移（{range.label}）
                 </h2>
               </div>
               <p className="text-xs text-slate-400">
-                完了予定日 / 受注日ベースの月次積み上げ（円換算）
+                完了予定日 / 受注日ベースの円換算集計・前期間比較
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
-                <span className="text-slate-600">受注確定</span>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Legend */}
+              <div className="flex items-center gap-3 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
+                  <span className="text-slate-600">受注確定</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0b5cab]" />
+                  <span className="text-slate-600">加重見込</span>
+                </div>
+                <div className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
+                  合計: {formatCurrency(projectedTotal)}
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#0b5cab]" />
-                <span className="text-slate-600">加重見込（進行中）</span>
-              </div>
-              <div className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
-                着地見込合計: {formatCurrency(projectedTotal)}
+
+              {/* View Mode Switcher: Chart / Table / Both */}
+              <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setComparisonView('chart')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    comparisonView === 'chart'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  グラフ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComparisonView('table')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    comparisonView === 'table'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  比較表
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComparisonView('both')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    comparisonView === 'both'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  両方
+                </button>
               </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto pb-1">
-            <div
-              className="grid items-end gap-2 pt-4"
-              style={{
-                gridTemplateColumns: `repeat(${monthlyTrend.length}, minmax(52px, 1fr))`,
-                minWidth: monthlyTrend.length > 6 ? `${monthlyTrend.length * 60}px` : undefined,
-              }}
-            >
-              {monthlyTrend.map((m) => {
-                const total = m.wonAmount + m.weightedOpenAmount;
-                const wonPct = total > 0 ? Math.round((m.wonAmount / maxTrendTotal) * 100) : 0;
-                const openPct =
-                  total > 0 ? Math.round((m.weightedOpenAmount / maxTrendTotal) * 100) : 0;
-                const wonBar = m.wonAmount > 0 ? Math.max(wonPct, 4) : 0;
-                const openBar = m.weightedOpenAmount > 0 ? Math.max(openPct, 4) : 0;
+          {/* Stacked Bar Chart */}
+          {(comparisonView === 'chart' || comparisonView === 'both') && (
+            <div className="overflow-x-auto pb-1">
+              <div
+                className="grid items-end gap-2 pt-4"
+                style={{
+                  gridTemplateColumns: `repeat(${comparisonSeries.length}, minmax(${
+                    comparisonSeries.length <= 6 ? '88px' : '56px'
+                  }, 1fr))`,
+                  minWidth:
+                    comparisonSeries.length > 8
+                      ? `${comparisonSeries.length * 64}px`
+                      : undefined,
+                }}
+              >
+                {comparisonSeries.map((m) => {
+                  const total = m.projectedTotal;
+                  const wonPct = total > 0 ? Math.round((m.wonAmount / maxSeriesTotal) * 100) : 0;
+                  const openPct =
+                    total > 0 ? Math.round((m.weightedOpenAmount / maxSeriesTotal) * 100) : 0;
+                  const wonBar = m.wonAmount > 0 ? Math.max(wonPct, 4) : 0;
+                  const openBar = m.weightedOpenAmount > 0 ? Math.max(openPct, 4) : 0;
 
-                return (
-                  <div key={m.key} className="group relative flex flex-col items-center">
-                    {/* Hover Tooltip */}
-                    <div className="pointer-events-none absolute -top-2 z-20 hidden -translate-y-full whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] text-white shadow-lg group-hover:block">
-                      <div className="font-semibold">{m.fullLabel}</div>
-                      <div className="text-emerald-300">
-                        受注確定: {formatCurrency(m.wonAmount)} ({m.wonCount}件)
-                      </div>
-                      <div className="text-sky-300">
-                        加重見込: {formatCurrency(m.weightedOpenAmount)} ({m.openCount}件)
-                      </div>
-                      {m.openAmount > 0 && (
-                        <div className="text-slate-300">
-                          パイプライン総額: {formatCurrency(m.openAmount)}
+                  return (
+                    <div key={m.key} className="group relative flex flex-col items-center">
+                      {/* Hover Tooltip */}
+                      <div className="pointer-events-none absolute -top-2 z-20 hidden -translate-y-full whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] text-white shadow-lg group-hover:block">
+                        <div className="font-semibold">{m.fullLabel}</div>
+                        <div className="text-[10px] text-slate-400">{m.rangeText}</div>
+                        <div className="mt-1 text-emerald-300">
+                          受注確定: {formatCurrency(m.wonAmount)} ({m.wonCount}件)
                         </div>
-                      )}
-                    </div>
+                        <div className="text-sky-300">
+                          加重見込: {formatCurrency(m.weightedOpenAmount)} ({m.openCount}件)
+                        </div>
+                        <div className="text-white font-semibold">
+                          着地見込計: {formatCurrency(m.projectedTotal)}
+                          {m.diffPct !== null && (
+                            <span
+                              className={`ml-1.5 ${
+                                m.diffPct >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                              }`}
+                            >
+                              ({m.diffPct >= 0 ? '+' : ''}
+                              {m.diffPct}%)
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                    {/* Top value label */}
-                    <div className="mb-1 h-4 text-[10px] font-medium text-slate-500">
-                      {total > 0 ? formatCompactJpy(total) : ''}
-                    </div>
+                      {/* Top value label */}
+                      <div className="mb-1 h-4 text-[10px] font-medium text-slate-500">
+                        {total > 0 ? formatCompactJpy(total) : ''}
+                      </div>
 
-                    {/* Stacked Bar */}
-                    <div className="flex h-36 w-full max-w-[38px] flex-col justify-end rounded-t-md bg-slate-100/80 p-0.5">
-                      {openBar > 0 && (
-                        <div
-                          className="w-full rounded-t-xs bg-[#0b5cab] transition-all duration-500"
-                          style={{ height: `${openBar}%` }}
-                        />
-                      )}
-                      {wonBar > 0 && (
-                        <div
-                          className={`w-full bg-emerald-500 transition-all duration-500 ${
-                            openBar === 0 ? 'rounded-t-xs' : ''
-                          }`}
-                          style={{ height: `${wonBar}%` }}
-                        />
-                      )}
-                    </div>
+                      {/* Stacked Bar */}
+                      <div className="flex h-36 w-full max-w-[46px] flex-col justify-end rounded-t-md bg-slate-100/80 p-0.5">
+                        {openBar > 0 && (
+                          <div
+                            className="w-full rounded-t-xs bg-[#0b5cab] transition-all duration-500"
+                            style={{ height: `${openBar}%` }}
+                          />
+                        )}
+                        {wonBar > 0 && (
+                          <div
+                            className={`w-full bg-emerald-500 transition-all duration-500 ${
+                              openBar === 0 ? 'rounded-t-xs' : ''
+                            }`}
+                            style={{ height: `${wonBar}%` }}
+                          />
+                        )}
+                      </div>
 
-                    {/* Month label */}
-                    <div className="mt-1.5 text-[11px] font-medium text-slate-600">{m.label}</div>
-                  </div>
-                );
-              })}
+                      {/* Bucket label */}
+                      <div className="mt-1.5 text-center text-[11px] font-medium text-slate-600 leading-tight">
+                        {m.label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Comparison Table */}
+          {(comparisonView === 'table' || comparisonView === 'both') && (
+            <div className="overflow-x-auto border-t border-slate-100 pt-3">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs text-slate-500">
+                    <th className="pb-2 font-medium">区分</th>
+                    <th className="pb-2 font-medium hidden sm:table-cell">対象期間</th>
+                    <th className="pb-2 font-medium text-right">受注確定</th>
+                    <th className="pb-2 font-medium text-right">加重見込</th>
+                    <th className="pb-2 font-medium text-right">着地見込合計</th>
+                    <th className="pb-2 font-medium text-right">前期間比</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comparisonSeries.map((row) => (
+                    <tr key={row.key} className="hover:bg-slate-50/70">
+                      <td className="py-2 pr-2 font-semibold text-slate-900 whitespace-nowrap">
+                        {row.fullLabel}
+                      </td>
+                      <td className="py-2 pr-2 font-mono text-xs text-slate-500 hidden sm:table-cell whitespace-nowrap">
+                        {row.rangeText}
+                      </td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        <span className="font-semibold text-emerald-700">
+                          {formatCurrency(row.wonAmount)}
+                        </span>
+                        <span className="ml-1 text-[11px] text-slate-400">({row.wonCount}件)</span>
+                      </td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        <span className="font-medium text-slate-800">
+                          {formatCurrency(row.weightedOpenAmount)}
+                        </span>
+                        <span className="ml-1 text-[11px] text-slate-400">({row.openCount}件)</span>
+                      </td>
+                      <td className="py-2 text-right font-bold text-slate-900 whitespace-nowrap">
+                        {formatCurrency(row.projectedTotal)}
+                      </td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        {row.diffPct === null ? (
+                          <span className="inline-flex items-center gap-0.5 text-xs text-slate-400">
+                            <Minus className="h-3 w-3" />
+                          </span>
+                        ) : row.diffPct >= 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                            <ArrowUp className="h-3 w-3" />+{row.diffPct}%
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                            <ArrowDown className="h-3 w-3" />
+                            {row.diffPct}%
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-200 bg-slate-50/60 font-bold text-slate-900">
+                    <td className="py-2.5 pr-2">合計（{comparisonSeries.length}区分）</td>
+                    <td className="py-2.5 pr-2 hidden sm:table-cell text-xs font-normal text-slate-500">
+                      {range.rangeText}
+                    </td>
+                    <td className="py-2.5 text-right text-emerald-700">
+                      {formatCurrency(data.kpi.wonAmount)}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      {formatCurrency(data.kpi.weightedPipelineAmount)}
+                    </td>
+                    <td className="py-2.5 text-right">{formatCurrency(projectedTotal)}</td>
+                    <td className="py-2.5 text-right text-xs font-normal text-slate-400">-</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
         </section>
       )}
 
@@ -557,7 +792,7 @@ export default function DashboardPage() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  事業・商材区分別 パイプライン構成（{period.shortLabel}）
+                  事業・商材区分別 パイプライン構成（{range.label}）
                 </h2>
                 <p className="text-xs text-slate-400">製販・受託開発・サービス・保守・SaaS別の内訳</p>
               </div>
@@ -603,7 +838,7 @@ export default function DashboardPage() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  新規 / 既存拡販 / 契約更新（{period.shortLabel}）
+                  新規 / 既存拡販 / 契約更新（{range.label}）
                 </h2>
                 <p className="text-xs text-slate-400">営業区分ごとの進行中・受注バランス</p>
               </div>
@@ -651,7 +886,7 @@ export default function DashboardPage() {
         <section className="xl:col-span-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">
-              ステージ別商談パイプライン（{period.shortLabel}）
+              ステージ別商談パイプライン（{range.label}）
             </h2>
             <Link href="/opportunities" className="text-xs font-medium text-[#0b5cab] hover:underline">
               すべて見る
@@ -687,7 +922,7 @@ export default function DashboardPage() {
         <section className="xl:col-span-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">
-              担当者別 営業活動・パイプライン状況（{period.shortLabel}）
+              担当者別 営業活動・パイプライン状況（{range.label}）
             </h2>
             <Link href="/activities" className="text-xs font-medium text-[#0b5cab] hover:underline">
               活動履歴へ
@@ -733,7 +968,7 @@ export default function DashboardPage() {
         <section className="xl:col-span-7 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">
-              主要進行中商談（金額上位・{period.shortLabel}）
+              主要進行中商談（金額上位・{range.label}）
             </h2>
             <Link href="/opportunities" className="text-xs font-medium text-[#0b5cab] hover:underline">
               商談一覧へ
@@ -741,7 +976,7 @@ export default function DashboardPage() {
           </div>
           {data.topOpportunities.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 py-10 text-center text-xs text-slate-500">
-              {period.label} に着地予定の進行中商談はありません
+              {range.label} に着地予定の進行中商談はありません
             </div>
           ) : (
             <div className="overflow-x-auto">

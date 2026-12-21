@@ -4,22 +4,30 @@ import { BUSINESS_CATEGORIES, OPPORTUNITY_STAGES, SALES_TYPES } from '@/lib/cons
 import { convertToJpy, ensureCurrencyRates } from '@/lib/currency';
 import { ensureFiscalConfig } from '@/lib/fiscalServer';
 import {
-  buildBuckets,
+  buildComparisonBuckets,
+  formatFiscalTermLabel,
+  formatYmParam,
+  formatYmRange,
+  getBucketKeyForYm,
+  getFiscalEndYear,
+  getFiscalTermBounds,
+  getGroupByLabel,
+  getPresetRange,
   indexToYm,
   isYmInRange,
-  resolvePeriod,
+  normalizeGroupBy,
+  parseYmParam,
   toJstYearMonth,
+  YearMonth,
   ymToIndex,
 } from '@/lib/fiscal';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const modeParam = searchParams.get('mode');
-  const yearParam = searchParams.get('year');
-  const subParam = searchParams.get('sub');
-
-  const parsedYear = yearParam !== null && yearParam !== '' ? Number(yearParam) : null;
-  const parsedSub = subParam !== null && subParam !== '' ? Number(subParam) : null;
+  const allParam = searchParams.get('all') === '1';
+  const fromParam = parseYmParam(searchParams.get('from'));
+  const toParam = parseYmParam(searchParams.get('to'));
+  const groupBy = normalizeGroupBy(searchParams.get('groupBy'));
 
   const [opportunities, leads, accountsCount, allActivities, users, currencyRates, fiscalConfig] =
     await Promise.all([
@@ -40,14 +48,72 @@ export async function GET(request: NextRequest) {
       ensureFiscalConfig(),
     ]);
 
-  const resolvedPeriod = resolvePeriod(
-    {
-      mode: modeParam,
-      year: parsedYear,
-      sub: parsedSub,
-    },
-    fiscalConfig.startMonth
-  );
+  const now = new Date();
+  const sm = fiscalConfig.startMonth;
+  const currentEndYear = getFiscalEndYear(now, sm);
+  const currentTermBounds = getFiscalTermBounds(currentEndYear, sm);
+  const currentTermLabel = formatFiscalTermLabel(currentEndYear, sm);
+
+  let isAll = allParam;
+  let startYm: YearMonth | null = null;
+  let endYm: YearMonth | null = null;
+
+  if (!isAll) {
+    if (fromParam && toParam) {
+      if (ymToIndex(fromParam) <= ymToIndex(toParam)) {
+        startYm = fromParam;
+        endYm = toParam;
+      } else {
+        startYm = toParam;
+        endYm = fromParam;
+      }
+    } else if (fromParam) {
+      startYm = fromParam;
+      endYm = fromParam;
+    } else if (toParam) {
+      startYm = toParam;
+      endYm = toParam;
+    } else {
+      // デフォルトは今期
+      startYm = currentTermBounds.startYm;
+      endYm = currentTermBounds.endYm;
+    }
+  }
+
+  // 表示ラベルの決定
+  let rangeLabel = '全期間';
+  let rangeText = '過去〜未来すべての商談を対象';
+  if (!isAll && startYm && endYm) {
+    rangeText = formatYmRange(startYm, endYm);
+    // プリセットと一致する場合はわかりやすい期名などを出す
+    const presets: Array<'current_term' | 'prev_term' | 'recent_3_terms' | 'recent_3_years' | 'current_year'> = [
+      'current_term',
+      'prev_term',
+      'recent_3_terms',
+      'recent_3_years',
+      'current_year',
+    ];
+    let matchedLabel: string | null = null;
+    for (const p of presets) {
+      const pr = getPresetRange(p, sm, now);
+      if (
+        pr.startYm &&
+        pr.endYm &&
+        ymToIndex(pr.startYm) === ymToIndex(startYm) &&
+        ymToIndex(pr.endYm) === ymToIndex(endYm)
+      ) {
+        matchedLabel = pr.label;
+        break;
+      }
+    }
+    if (matchedLabel) {
+      rangeLabel = matchedLabel;
+    } else if (ymToIndex(startYm) === ymToIndex(endYm)) {
+      rangeLabel = `${startYm.year}年${startYm.month}月`;
+    } else {
+      rangeLabel = `${startYm.year}/${String(startYm.month).padStart(2, '0')}〜${endYm.year}/${String(endYm.month).padStart(2, '0')}`;
+    }
+  }
 
   const rateMap: Record<string, number> = { JPY: 1 };
   for (const r of currencyRates) {
@@ -56,36 +122,26 @@ export async function GET(request: NextRequest) {
   const jpyOf = (o: { amount: number; currency?: string | null }) =>
     convertToJpy(o.amount, o.currency, rateMap);
 
-  const isAll = resolvedPeriod.mode === 'all';
-
-  // Filter opportunities by closeDate when a specific period is selected
+  // Filter opportunities by closeDate when a specific range is selected
   const filteredOpps = isAll
     ? opportunities
     : opportunities.filter((o) => {
         if (!o.closeDate) return false;
-        return isYmInRange(
-          toJstYearMonth(new Date(o.closeDate)),
-          resolvedPeriod.startYm,
-          resolvedPeriod.endYm
-        );
+        return isYmInRange(toJstYearMonth(new Date(o.closeDate)), startYm, endYm);
       });
 
-  // Track open opportunities with no closeDate so users don't miss them in period views
+  // Track open opportunities with no closeDate so users don't miss them in range views
   const unscheduledOpenOpps = opportunities.filter(
     (o) => !o.closeDate && o.stage !== 'CLOSED_WON' && o.stage !== 'CLOSED_LOST'
   );
   const unscheduledOpenCount = unscheduledOpenOpps.length;
   const unscheduledOpenAmount = unscheduledOpenOpps.reduce((sum, o) => sum + jpyOf(o), 0);
 
-  // Filter activities for rep summary when a specific period is selected
+  // Filter activities for rep summary when a specific range is selected
   const filteredActivities = isAll
     ? allActivities
     : allActivities.filter((a) =>
-        isYmInRange(
-          toJstYearMonth(new Date(a.activityDate)),
-          resolvedPeriod.startYm,
-          resolvedPeriod.endYm
-        )
+        isYmInRange(toJstYearMonth(new Date(a.activityDate)), startYm, endYm)
       );
 
   const openOpps = filteredOpps.filter(
@@ -100,26 +156,33 @@ export async function GET(request: NextRequest) {
   );
   const wonAmount = wonOpps.reduce((sum, o) => sum + jpyOf(o), 0);
 
-  // Build monthly trend buckets
-  let trendBuckets = resolvedPeriod.buckets;
-  if (isAll) {
+  // Determine bucket bounds for comparison series
+  let bucketStartYm: YearMonth;
+  let bucketEndYm: YearMonth;
+  if (!isAll && startYm && endYm) {
+    bucketStartYm = startYm;
+    bucketEndYm = endYm;
+  } else {
     const datedIndices = opportunities
       .filter((o) => o.closeDate)
       .map((o) => ymToIndex(toJstYearMonth(new Date(o.closeDate!))));
     if (datedIndices.length > 0) {
-      const minIdx = Math.min(...datedIndices);
-      const maxIdx = Math.max(...datedIndices);
-      const clampedStart = Math.max(minIdx, maxIdx - 11);
-      trendBuckets = buildBuckets(indexToYm(clampedStart), indexToYm(maxIdx));
+      bucketStartYm = indexToYm(Math.min(...datedIndices));
+      bucketEndYm = indexToYm(Math.max(...datedIndices));
+    } else {
+      bucketStartYm = currentTermBounds.startYm;
+      bucketEndYm = currentTermBounds.endYm;
     }
   }
 
+  const buckets = buildComparisonBuckets(groupBy, bucketStartYm, bucketEndYm, sm);
   const bucketMap = new Map<
     string,
     {
       key: string;
       label: string;
       fullLabel: string;
+      rangeText: string;
       wonAmount: number;
       weightedOpenAmount: number;
       openAmount: number;
@@ -128,11 +191,12 @@ export async function GET(request: NextRequest) {
     }
   >();
 
-  for (const b of trendBuckets) {
+  for (const b of buckets) {
     bucketMap.set(b.key, {
       key: b.key,
       label: b.label,
       fullLabel: b.fullLabel,
+      rangeText: b.rangeText,
       wonAmount: 0,
       weightedOpenAmount: 0,
       openAmount: 0,
@@ -144,7 +208,7 @@ export async function GET(request: NextRequest) {
   for (const o of filteredOpps) {
     if (!o.closeDate) continue;
     const ym = toJstYearMonth(new Date(o.closeDate));
-    const key = `${ym.year}-${String(ym.month).padStart(2, '0')}`;
+    const key = getBucketKeyForYm(ym, groupBy, sm);
     const bucket = bucketMap.get(key);
     if (!bucket) continue;
     const amt = jpyOf(o);
@@ -158,7 +222,26 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const monthlyTrend = trendBuckets.map((b) => bucketMap.get(b.key)!);
+  const rawSeries = buckets.map((b) => bucketMap.get(b.key)!);
+  const comparisonSeries = rawSeries.map((item, idx) => {
+    const projectedTotal = item.wonAmount + item.weightedOpenAmount;
+    const prev = idx > 0 ? rawSeries[idx - 1] : null;
+    const prevProjected = prev ? prev.wonAmount + prev.weightedOpenAmount : 0;
+    const diffPct =
+      prev && prevProjected > 0
+        ? Math.round(((projectedTotal - prevProjected) / prevProjected) * 100)
+        : null;
+    const wonDiffPct =
+      prev && prev.wonAmount > 0
+        ? Math.round(((item.wonAmount - prev.wonAmount) / prev.wonAmount) * 100)
+        : null;
+    return {
+      ...item,
+      projectedTotal,
+      diffPct,
+      wonDiffPct,
+    };
+  });
 
   const stageSummary = OPPORTUNITY_STAGES.map((st) => {
     const items = filteredOpps.filter((o) => o.stage === st.key);
@@ -230,16 +313,19 @@ export async function GET(request: NextRequest) {
     baseCurrency: 'JPY',
     currencyRates,
     fiscalConfig,
-    period: {
-      mode: resolvedPeriod.mode,
-      year: resolvedPeriod.year,
-      sub: resolvedPeriod.sub,
-      label: resolvedPeriod.label,
-      shortLabel: resolvedPeriod.shortLabel,
-      rangeText: resolvedPeriod.rangeText,
-      isCurrent: resolvedPeriod.isCurrent,
-      startMonth: resolvedPeriod.startMonth,
-      endMonth: resolvedPeriod.endMonth,
+    range: {
+      isAll,
+      from: startYm ? formatYmParam(startYm) : null,
+      to: endYm ? formatYmParam(endYm) : null,
+      label: rangeLabel,
+      rangeText,
+      groupBy,
+      groupByLabel: getGroupByLabel(groupBy),
+      startMonth: fiscalConfig.startMonth,
+      endMonth: fiscalConfig.endMonth,
+      currentTermLabel,
+      currentTermFrom: formatYmParam(currentTermBounds.startYm),
+      currentTermTo: formatYmParam(currentTermBounds.endYm),
     },
     kpi: {
       openPipelineAmount,
@@ -253,7 +339,7 @@ export async function GET(request: NextRequest) {
         .length,
       accountsCount,
     },
-    monthlyTrend,
+    comparisonSeries,
     stageSummary,
     categorySummary,
     salesTypeSummary,
