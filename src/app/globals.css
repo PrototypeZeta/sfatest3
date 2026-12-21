@@ -108,7 +108,10 @@ html[data-theme="dark"] .bg-slate-50\/30 {
   background-color: #182234 !important;
 }
 html[data-theme="dark"] .bg-slate-100,
-html[data-theme="dark"] .bg-slate-100\/70 {
+html[data-theme="dark"] .bg-slate-100\/80,
+html[data-theme="dark"] .bg-slate-100\/70,
+html[data-theme="dark"] .bg-slate-100\/60,
+html[data-theme="dark"] .hover\:bg-slate-100\/60:hover {
   background-color: #1e293b !important;
 }
 html[data-theme="dark"] .bg-slate-200,

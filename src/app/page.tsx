@@ -165,12 +165,23 @@ type ComparisonView = 'chart' | 'table' | 'both';
 function formatCompactJpy(amount: number): string {
   if (amount <= 0) return '¥0';
   if (amount >= 100_000_000) {
-    return `¥${(amount / 100_000_000).toFixed(1)}億`;
+    const oku = amount / 100_000_000;
+    return `¥${Number.isInteger(oku) ? oku : oku.toFixed(1)}億`;
   }
   if (amount >= 10_000) {
     return `¥${Math.round(amount / 10_000).toLocaleString()}万`;
   }
   return formatCurrency(amount, 'JPY');
+}
+
+function calcNiceAxisMax(rawMax: number): number {
+  if (rawMax <= 0) return 1_000_000;
+  const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const norm = rawMax / exp;
+  // 4等分しても切りの良い目盛りになる候補
+  const steps = [1, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 4, 4.8, 6, 8, 10];
+  const chosen = steps.find((s) => s >= norm) ?? 10;
+  return chosen * exp;
 }
 
 export default function DashboardPage() {
@@ -333,7 +344,9 @@ export default function DashboardPage() {
   const effectiveTo = queryState.to || range.to || range.currentTermTo;
 
   const comparisonSeries = data.comparisonSeries || [];
-  const maxSeriesTotal = Math.max(...comparisonSeries.map((m) => m.projectedTotal), 1);
+  const rawMaxSeries = Math.max(...comparisonSeries.map((m) => m.projectedTotal), 0);
+  const axisMax = calcNiceAxisMax(rawMaxSeries);
+  const yAxisTicks = [axisMax, axisMax * 0.75, axisMax * 0.5, axisMax * 0.25, 0];
   const projectedTotal = data.kpi.wonAmount + data.kpi.weightedPipelineAmount;
 
   const maxStageAmount = Math.max(...data.stageSummary.map((s) => s.amount), 1);
@@ -624,84 +637,152 @@ export default function DashboardPage() {
 
           {/* Stacked Bar Chart */}
           {(comparisonView === 'chart' || comparisonView === 'both') && (
-            <div className="overflow-x-auto pb-1">
-              <div
-                className="grid items-end gap-2 pt-4"
-                style={{
-                  gridTemplateColumns: `repeat(${comparisonSeries.length}, minmax(${
-                    comparisonSeries.length <= 6 ? '88px' : '56px'
-                  }, 1fr))`,
-                  minWidth:
-                    comparisonSeries.length > 8
-                      ? `${comparisonSeries.length * 64}px`
-                      : undefined,
-                }}
-              >
-                {comparisonSeries.map((m) => {
-                  const total = m.projectedTotal;
-                  const wonPct = total > 0 ? Math.round((m.wonAmount / maxSeriesTotal) * 100) : 0;
-                  const openPct =
-                    total > 0 ? Math.round((m.weightedOpenAmount / maxSeriesTotal) * 100) : 0;
-                  const wonBar = m.wonAmount > 0 ? Math.max(wonPct, 4) : 0;
-                  const openBar = m.weightedOpenAmount > 0 ? Math.max(openPct, 4) : 0;
+            <div className="pt-2">
+              <div className="flex items-stretch gap-2">
+                {/* Y-Axis Labels */}
+                <div className="flex w-14 shrink-0 flex-col justify-between pb-7 pt-5 text-right text-[10px] font-mono text-slate-400 select-none sm:w-16">
+                  {yAxisTicks.map((tick, i) => (
+                    <span key={i} className="leading-none">
+                      {tick === 0 ? '¥0' : formatCompactJpy(tick)}
+                    </span>
+                  ))}
+                </div>
 
-                  return (
-                    <div key={m.key} className="group relative flex flex-col items-center">
-                      {/* Hover Tooltip */}
-                      <div className="pointer-events-none absolute -top-2 z-20 hidden -translate-y-full whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] text-white shadow-lg group-hover:block">
-                        <div className="font-semibold">{m.fullLabel}</div>
-                        <div className="text-[10px] text-slate-400">{m.rangeText}</div>
-                        <div className="mt-1 text-emerald-300">
-                          受注確定: {formatCurrency(m.wonAmount)} ({m.wonCount}件)
-                        </div>
-                        <div className="text-sky-300">
-                          加重見込: {formatCurrency(m.weightedOpenAmount)} ({m.openCount}件)
-                        </div>
-                        <div className="text-white font-semibold">
-                          着地見込計: {formatCurrency(m.projectedTotal)}
-                          {m.diffPct !== null && (
-                            <span
-                              className={`ml-1.5 ${
-                                m.diffPct >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                              }`}
+                {/* Scrollable Plot Area */}
+                <div className="flex-1 overflow-x-auto pb-1">
+                  <div
+                    className="relative pt-5"
+                    style={{
+                      minWidth:
+                        comparisonSeries.length > 8
+                          ? `${comparisonSeries.length * 60}px`
+                          : undefined,
+                    }}
+                  >
+                    {/* Plot Canvas with Horizontal Gridlines + Bars */}
+                    <div className="relative h-48 border-b border-slate-300">
+                      {/* Horizontal Dashed Gridlines (100%, 75%, 50%, 25%) */}
+                      {[0, 25, 50, 75].map((topPct) => (
+                        <div
+                          key={topPct}
+                          className="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-200"
+                          style={{ top: `${topPct}%` }}
+                        />
+                      ))}
+
+                      {/* Bar Columns */}
+                      <div
+                        className="relative z-10 grid h-full items-end gap-1.5 px-1"
+                        style={{
+                          gridTemplateColumns: `repeat(${comparisonSeries.length}, minmax(${
+                            comparisonSeries.length <= 6 ? '76px' : '48px'
+                          }, 1fr))`,
+                        }}
+                      >
+                        {comparisonSeries.map((m, idx) => {
+                          const total = m.projectedTotal;
+                          const wonPct = total > 0 ? (m.wonAmount / axisMax) * 100 : 0;
+                          const openPct = total > 0 ? (m.weightedOpenAmount / axisMax) * 100 : 0;
+                          const wonBar = m.wonAmount > 0 ? Math.max(wonPct, 2.5) : 0;
+                          const openBar = m.weightedOpenAmount > 0 ? Math.max(openPct, 2.5) : 0;
+                          const isNearRight = idx >= comparisonSeries.length - 2;
+                          const isNearLeft = idx === 0;
+
+                          return (
+                            <div
+                              key={m.key}
+                              className="group relative flex h-full flex-col items-center justify-end rounded-t-md transition-colors hover:bg-slate-100/60"
                             >
-                              ({m.diffPct >= 0 ? '+' : ''}
-                              {m.diffPct}%)
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                              {/* Hover Tooltip */}
+                              <div
+                                className={`pointer-events-none absolute top-0 z-30 hidden -translate-y-2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] text-white shadow-lg ring-1 ring-slate-700 group-hover:block ${
+                                  isNearRight
+                                    ? 'right-0'
+                                    : isNearLeft
+                                    ? 'left-0'
+                                    : 'left-1/2 -translate-x-1/2'
+                                }`}
+                              >
+                                <div className="font-semibold">{m.fullLabel}</div>
+                                <div className="text-[10px] text-slate-400">{m.rangeText}</div>
+                                <div className="mt-1 text-emerald-300">
+                                  受注確定: {formatCurrency(m.wonAmount)} ({m.wonCount}件)
+                                </div>
+                                <div className="text-sky-300">
+                                  加重見込: {formatCurrency(m.weightedOpenAmount)} ({m.openCount}件)
+                                </div>
+                                <div className="font-semibold text-white">
+                                  着地見込計: {formatCurrency(m.projectedTotal)}
+                                  {m.diffPct !== null && (
+                                    <span
+                                      className={`ml-1.5 ${
+                                        m.diffPct >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                                      }`}
+                                    >
+                                      ({m.diffPct >= 0 ? '+' : ''}
+                                      {m.diffPct}%)
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
 
-                      {/* Top value label */}
-                      <div className="mb-1 h-4 text-[10px] font-medium text-slate-500">
-                        {total > 0 ? formatCompactJpy(total) : ''}
-                      </div>
-
-                      {/* Stacked Bar */}
-                      <div className="flex h-36 w-full max-w-[46px] flex-col justify-end rounded-t-md bg-slate-100/80 p-0.5">
-                        {openBar > 0 && (
-                          <div
-                            className="w-full rounded-t-xs bg-[#0b5cab] transition-all duration-500"
-                            style={{ height: `${openBar}%` }}
-                          />
-                        )}
-                        {wonBar > 0 && (
-                          <div
-                            className={`w-full bg-emerald-500 transition-all duration-500 ${
-                              openBar === 0 ? 'rounded-t-xs' : ''
-                            }`}
-                            style={{ height: `${wonBar}%` }}
-                          />
-                        )}
-                      </div>
-
-                      {/* Bucket label */}
-                      <div className="mt-1.5 text-center text-[11px] font-medium text-slate-600 leading-tight">
-                        {m.label}
+                              {/* Clean Stacked Bar (no gray background track) */}
+                              {total > 0 && (
+                                <div
+                                  className="relative flex w-full max-w-[36px] flex-col justify-end rounded-t-sm shadow-xs"
+                                  style={{
+                                    height: `${Math.min(wonBar + openBar, 100)}%`,
+                                  }}
+                                >
+                                  <div className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                                    {formatCompactJpy(total)}
+                                  </div>
+                                  <div className="flex h-full w-full flex-col justify-end overflow-hidden rounded-t-sm">
+                                    {openBar > 0 && (
+                                      <div
+                                        className="w-full bg-[#0b5cab] transition-all duration-500"
+                                        style={{
+                                          height: `${(openBar / (wonBar + openBar)) * 100}%`,
+                                        }}
+                                      />
+                                    )}
+                                    {wonBar > 0 && (
+                                      <div
+                                        className="w-full bg-emerald-500 transition-all duration-500"
+                                        style={{
+                                          height: `${(wonBar / (wonBar + openBar)) * 100}%`,
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  );
-                })}
+
+                    {/* X-Axis Labels */}
+                    <div
+                      className="mt-1.5 grid gap-1.5 px-1"
+                      style={{
+                        gridTemplateColumns: `repeat(${comparisonSeries.length}, minmax(${
+                          comparisonSeries.length <= 6 ? '76px' : '48px'
+                        }, 1fr))`,
+                      }}
+                    >
+                      {comparisonSeries.map((m) => (
+                        <div
+                          key={m.key}
+                          className="text-center text-[11px] font-medium text-slate-600 leading-tight"
+                        >
+                          {m.label}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           )}
