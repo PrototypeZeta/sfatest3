@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     'リード・取引先・取引先責任者・商談パイプライン・活動履歴・見積りを一元管理するモダンSFA & CRM',
 };
 
-const PREFS_INIT_SCRIPT = `(function(){try{var c=document.cookie;var m=function(n){var r=c.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return r?decodeURIComponent(r[1]):null;};var f=m('zeta_sfa_font');if(f==='sm'||f==='md'||f==='lg'){document.documentElement.dataset.font=f;}var d=m('zeta_sfa_density');if(d==='compact'||d==='normal'||d==='relaxed'){document.documentElement.dataset.density=d;}var l=m('zeta_sfa_locale');if(l==='ja'||l==='en'){document.documentElement.lang=l;}}catch(e){}})();`;
+const PREFS_INIT_SCRIPT = `(function(){try{var c=document.cookie;var m=function(n){var r=c.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return r?decodeURIComponent(r[1]):null;};var f=m('zeta_sfa_font');if(f==='sm'||f==='md'||f==='lg'){document.documentElement.dataset.font=f;}var d=m('zeta_sfa_density');if(d==='compact'||d==='normal'||d==='relaxed'){document.documentElement.dataset.density=d;}var l=m('zeta_sfa_locale');if(l==='ja'||l==='en'){document.documentElement.lang=l;}var th=m('zeta_sfa_theme');var dark=th==='dark'||((!th||th==='system')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var resolved=dark?'dark':'light';document.documentElement.dataset.theme=resolved;document.documentElement.style.colorScheme=resolved;}catch(e){}})();`;
 
 export default function RootLayout({
   children,

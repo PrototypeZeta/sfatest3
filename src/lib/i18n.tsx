@@ -53,6 +53,10 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'settings.margin.compact': '狭め',
     'settings.margin.normal': '標準',
     'settings.margin.relaxed': '広め',
+    'settings.theme': '外観テーマ',
+    'settings.theme.light': 'ライト',
+    'settings.theme.dark': 'ダーク',
+    'settings.theme.system': 'OSに従う',
     'settings.reset': '表示設定を標準に戻す',
   },
   en: {
@@ -102,6 +106,10 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     'settings.margin.compact': 'Compact',
     'settings.margin.normal': 'Normal',
     'settings.margin.relaxed': 'Spacious',
+    'settings.theme': 'Appearance',
+    'settings.theme.light': 'Light',
+    'settings.theme.dark': 'Dark',
+    'settings.theme.system': 'System',
     'settings.reset': 'Reset Display Defaults',
   },
 };

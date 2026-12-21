@@ -16,17 +16,7 @@ import {
   Camera,
   Image as ImageIcon,
 } from 'lucide-react';
-
-interface SampleDoc {
-  id: string;
-  downloadName: string;
-  href: string;
-  format: 'DOCX' | 'XLSX' | 'PDF' | 'PNG';
-  size: string;
-  title: string;
-  description: string;
-  highlight?: string;
-}
+import { SAMPLE_DOC_MAP, SampleDocMeta } from '@/lib/sampleDocs';
 
 interface SampleGroup {
   key: string;
@@ -35,7 +25,7 @@ interface SampleGroup {
   icon: React.ComponentType<{ className?: string }>;
   targetHref: string;
   targetLabel: string;
-  docs: SampleDoc[];
+  docIds: string[];
 }
 
 const SAMPLE_GROUPS: SampleGroup[] = [
@@ -47,40 +37,7 @@ const SAMPLE_GROUPS: SampleGroup[] = [
     icon: Camera,
     targetHref: '/accounts',
     targetLabel: '取引先（名刺スキャン）を開く',
-    docs: [
-      {
-        id: '10',
-        downloadName: '10_サンプル名刺_01_既存取引先マッチ確認用.png',
-        href: '/demo-files/10_card_01_apex_existing.png',
-        format: 'PNG',
-        size: '51 KB',
-        title: '名刺①：アペックス・モビリティ（既存取引先マッチ用）',
-        description:
-          '既に登録済みの取引先と自動一致し、会社を重複作成せずに新しい担当者（森田部長）だけ追加される挙動を確認できます。',
-        highlight: '重複防止デモにおすすめ',
-      },
-      {
-        id: '11',
-        downloadName: '11_サンプル名刺_02_新規取引先登録用.png',
-        href: '/demo-files/11_card_02_aoba_new.png',
-        format: 'PNG',
-        size: '56 KB',
-        title: '名刺②：青葉精密エンジニアリング（新規取引先＋担当者同時登録）',
-        description:
-          '未登録の会社名刺。取引先と顧客担当者（藤本室長）をワンクリックで同時作成し、名刺画像も添付保存できます。',
-        highlight: '新規同時登録デモ用',
-      },
-      {
-        id: '12',
-        downloadName: '12_サンプル名刺_03_英語名刺グローバル顧客用.png',
-        href: '/demo-files/12_card_03_pacific_english.png',
-        format: 'PNG',
-        size: '47 KB',
-        title: '名刺③：Pacific Robotics Systems（英語名刺）',
-        description:
-          '海外顧客の英語名刺。英語社名・VP役職・海外電話番号・住所の自動読み取りテストに使えます。',
-      },
-    ],
+    docIds: ['10', '11', '12'],
   },
   {
     key: 'ai-activity',
@@ -90,51 +47,7 @@ const SAMPLE_GROUPS: SampleGroup[] = [
     icon: Sparkles,
     targetHref: '/activities',
     targetLabel: '活動履歴（AI登録）を開く',
-    docs: [
-      {
-        id: '01',
-        downloadName: '01_議事録_量産化案件_必須項目抜けあり.docx',
-        href: '/demo-files/01_minutes_mass_prod_missing.docx',
-        format: 'DOCX',
-        size: '37 KB',
-        title: 'Word議事録：量産化案件（必須項目抜けあり）',
-        description:
-          '面談者や次回予定日があえて抜けた議事録。自動入力後に「未入力の必須項目が赤枠ハイライト」される挙動を確認できます。',
-        highlight: '赤枠アラート確認におすすめ',
-      },
-      {
-        id: '02',
-        downloadName: '02_議事録_訪問商談_全項目完備.docx',
-        href: '/demo-files/02_minutes_visit_complete.docx',
-        format: 'DOCX',
-        size: '37 KB',
-        title: 'Word議事録：訪問商談（全項目完備）',
-        description:
-          '実施日・取引先・面談者・同行者・次回予定日まで全項目が記載済み。ワンクリックで全項目が自動補完されるデモに最適です。',
-        highlight: 'フル自動入力確認におすすめ',
-      },
-      {
-        id: '03',
-        downloadName: '03_議事録_新規電話ヒアリング_要補完.docx',
-        href: '/demo-files/03_minutes_new_call_partial.docx',
-        format: 'DOCX',
-        size: '37 KB',
-        title: 'Word議事録：新規電話ヒアリング（要補完）',
-        description:
-          '電話ヒアリングの簡易メモ形式。種別「電話」の自動判定と不足項目の手動補完フローを確認できます。',
-      },
-      {
-        id: '09',
-        downloadName: '09_商談記録シート_Excel入力用.xlsx',
-        href: '/demo-files/09_activity_sheet_excel.xlsx',
-        format: 'XLSX',
-        size: '5.9 KB',
-        title: 'Excel 商談記録シート（ExcelからのAI自動入力用）',
-        description:
-          '現場でよくあるExcel報告書フォーマット。そのまま「活動履歴」のAIアップロードへ入れると各項目を自動読み取りします。',
-        highlight: 'Excel自動読取デモ用',
-      },
-    ],
+    docIds: ['01', '02', '03', '09'],
   },
   {
     key: 'bulk-import',
@@ -144,38 +57,7 @@ const SAMPLE_GROUPS: SampleGroup[] = [
     icon: Upload,
     targetHref: '/import',
     targetLabel: 'データ取込画面を開く',
-    docs: [
-      {
-        id: '06',
-        downloadName: '06_取引先一括インポート用.xlsx',
-        href: '/demo-files/06_import_accounts.xlsx',
-        format: 'XLSX',
-        size: '5.8 KB',
-        title: '取引先（Accounts）一括インポート用Excel',
-        description:
-          '取引先コード・取引先名・英語表記・業種・ランク・電話番号・住所を含むサンプル顧客データ。',
-      },
-      {
-        id: '07',
-        downloadName: '07_リード一括インポート用.xlsx',
-        href: '/demo-files/07_import_leads.xlsx',
-        format: 'XLSX',
-        size: '5.8 KB',
-        title: 'リード（Leads）一括インポート用Excel',
-        description:
-          '展示会・Web問合せ等の見込顧客リスト。取り込み後にリード画面からワンクリックで商談化できます。',
-      },
-      {
-        id: '08',
-        downloadName: '08_製品マスタ一括インポート用.xlsx',
-        href: '/demo-files/08_import_products.xlsx',
-        format: 'XLSX',
-        size: '5.9 KB',
-        title: '製品マスタ（Products）一括インポート用Excel',
-        description:
-          '製品コード・製品名・カテゴリ・シリーズ・標準単価・スペック概要を含む製品カタログ用データ。',
-      },
-    ],
+    docIds: ['06', '07', '08'],
   },
   {
     key: 'attachments',
@@ -185,32 +67,11 @@ const SAMPLE_GROUPS: SampleGroup[] = [
     icon: Paperclip,
     targetHref: '/opportunities',
     targetLabel: '商談一覧を開く',
-    docs: [
-      {
-        id: '04',
-        downloadName: '04_商談提案書_次世代EVパワーユニット.pdf',
-        href: '/demo-files/04_proposal_ev_power_unit.pdf',
-        format: 'PDF',
-        size: '4.1 KB',
-        title: '商談提案書PDF：次世代EVパワーユニット',
-        description:
-          '提案書サンプルPDF。商談詳細ページの「商談資料・添付ファイル」にアップロードしてブラウザ内プレビューを試せます。',
-      },
-      {
-        id: '05',
-        downloadName: '05_御見積書_ホライズンエナジー様.pdf',
-        href: '/demo-files/05_quote_horizon_energy.pdf',
-        format: 'PDF',
-        size: '3.8 KB',
-        title: '御見積書PDF：ホライズン・エナジー様向け',
-        description:
-          '見積書サンプルPDF。商談や取引先レコードに添付し、セキュアなダウンロード動作を確認できます。',
-      },
-    ],
+    docIds: ['04', '05'],
   },
 ];
 
-function FormatBadge({ format }: { format: SampleDoc['format'] }) {
+function FormatBadge({ format }: { format: SampleDocMeta['format'] }) {
   if (format === 'DOCX') {
     return (
       <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#0b5cab] border border-blue-200">
@@ -274,6 +135,9 @@ export default function SamplesPage() {
       <div className="space-y-6">
         {SAMPLE_GROUPS.map((group) => {
           const GroupIcon = group.icon;
+          const docs = group.docIds
+            .map((id) => SAMPLE_DOC_MAP[id])
+            .filter((d): d is SampleDocMeta => Boolean(d));
           return (
             <section
               key={group.key}
@@ -299,7 +163,7 @@ export default function SamplesPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {group.docs.map((doc) => (
+                {docs.map((doc) => (
                   <div
                     key={doc.id}
                     className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4 hover:border-slate-300 transition-colors"
@@ -320,7 +184,7 @@ export default function SamplesPage() {
                         <div className="overflow-hidden rounded-md border border-slate-200 bg-white">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={doc.href}
+                            src={`/demo-files/${doc.sourceFile}`}
                             alt={doc.title}
                             className="h-32 w-full object-contain bg-slate-50"
                           />

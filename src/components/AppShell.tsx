@@ -29,10 +29,13 @@ import {
   Coins,
   PanelLeftClose,
   PanelLeftOpen,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useI18n } from '@/lib/i18n';
-import { useDisplayPrefs, FontSize, LayoutDensity } from '@/lib/displayPrefs';
+import { useDisplayPrefs, FontSize, LayoutDensity, ThemeMode } from '@/lib/displayPrefs';
 
 interface SearchResult {
   accounts: Array<{ id: string; code: string; name: string; industry?: string }>;
@@ -59,9 +62,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     fontSize,
     density,
+    theme,
     sidebarCollapsed,
     setFontSize,
     setDensity,
+    setTheme,
     toggleSidebar,
     resetDisplayPrefs,
   } = useDisplayPrefs();
@@ -568,6 +573,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         }`}
                       >
                         {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Theme (Light / Dark / OS) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <Sun className="h-3.5 w-3.5 text-slate-400" />
+                    {t('settings.theme')}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+                    {(
+                      [
+                        { key: 'light', label: t('settings.theme.light'), Icon: Sun },
+                        { key: 'dark', label: t('settings.theme.dark'), Icon: Moon },
+                        { key: 'system', label: t('settings.theme.system'), Icon: Monitor },
+                      ] as Array<{
+                        key: ThemeMode;
+                        label: string;
+                        Icon: React.ComponentType<{ className?: string }>;
+                      }>
+                    ).map(({ key, label, Icon }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setTheme(key)}
+                        className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 font-medium transition-colors ${
+                          theme === key
+                            ? 'bg-white text-[#0b5cab] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Icon className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{label}</span>
                       </button>
                     ))}
                   </div>

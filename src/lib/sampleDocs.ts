@@ -14,7 +14,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '10': {
     id: '10',
     sourceFile: '10_card_01_apex_existing.png',
-    downloadName: '10_サンプル名刺_01_既存取引先マッチ確認用.png',
+    downloadName: 'サンプル名刺_01_既存取引先マッチ確認用.png',
     mimeType: 'image/png',
     format: 'PNG',
     size: '51 KB',
@@ -26,7 +26,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '11': {
     id: '11',
     sourceFile: '11_card_02_aoba_new.png',
-    downloadName: '11_サンプル名刺_02_新規取引先登録用.png',
+    downloadName: 'サンプル名刺_02_新規取引先登録用.png',
     mimeType: 'image/png',
     format: 'PNG',
     size: '56 KB',
@@ -38,7 +38,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '12': {
     id: '12',
     sourceFile: '12_card_03_pacific_english.png',
-    downloadName: '12_サンプル名刺_03_英語名刺グローバル顧客用.png',
+    downloadName: 'サンプル名刺_03_英語名刺グローバル顧客用.png',
     mimeType: 'image/png',
     format: 'PNG',
     size: '47 KB',
@@ -49,7 +49,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '01': {
     id: '01',
     sourceFile: '01_minutes_mass_prod_missing.docx',
-    downloadName: '01_議事録_量産化案件_必須項目抜けあり.docx',
+    downloadName: '議事録_01_量産化案件_必須項目抜けあり.docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     format: 'DOCX',
     size: '37 KB',
@@ -61,7 +61,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '02': {
     id: '02',
     sourceFile: '02_minutes_visit_complete.docx',
-    downloadName: '02_議事録_訪問商談_全項目完備.docx',
+    downloadName: '議事録_02_訪問商談_全項目完備.docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     format: 'DOCX',
     size: '37 KB',
@@ -73,7 +73,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '03': {
     id: '03',
     sourceFile: '03_minutes_new_call_partial.docx',
-    downloadName: '03_議事録_新規電話ヒアリング_要補完.docx',
+    downloadName: '議事録_03_新規電話ヒアリング_要補完.docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     format: 'DOCX',
     size: '37 KB',
@@ -84,7 +84,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '09': {
     id: '09',
     sourceFile: '09_activity_sheet_excel.xlsx',
-    downloadName: '09_商談記録シート_Excel入力用.xlsx',
+    downloadName: '商談記録シート_Excel入力用.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     format: 'XLSX',
     size: '5.9 KB',
@@ -96,7 +96,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '06': {
     id: '06',
     sourceFile: '06_import_accounts.xlsx',
-    downloadName: '06_取引先一括インポート用.xlsx',
+    downloadName: '取引先一括インポート用.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     format: 'XLSX',
     size: '5.8 KB',
@@ -107,7 +107,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '07': {
     id: '07',
     sourceFile: '07_import_leads.xlsx',
-    downloadName: '07_リード一括インポート用.xlsx',
+    downloadName: 'リード一括インポート用.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     format: 'XLSX',
     size: '5.8 KB',
@@ -118,7 +118,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '08': {
     id: '08',
     sourceFile: '08_import_products.xlsx',
-    downloadName: '08_製品マスタ一括インポート用.xlsx',
+    downloadName: '製品マスタ一括インポート用.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     format: 'XLSX',
     size: '5.9 KB',
@@ -129,7 +129,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '04': {
     id: '04',
     sourceFile: '04_proposal_ev_power_unit.pdf',
-    downloadName: '04_商談提案書_次世代EVパワーユニット.pdf',
+    downloadName: '商談提案書_次世代EVパワーユニット.pdf',
     mimeType: 'application/pdf',
     format: 'PDF',
     size: '4.1 KB',
@@ -140,7 +140,7 @@ export const SAMPLE_DOC_MAP: Record<string, SampleDocMeta> = {
   '05': {
     id: '05',
     sourceFile: '05_quote_horizon_energy.pdf',
-    downloadName: '05_御見積書_ホライズンエナジー様.pdf',
+    downloadName: '御見積書_ホライズンエナジー様.pdf',
     mimeType: 'application/pdf',
     format: 'PDF',
     size: '3.8 KB',
